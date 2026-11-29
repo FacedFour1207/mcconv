@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"net"
@@ -71,32 +72,10 @@ type serverVersion struct {
 // the copy with the official server of o.Version. It returns the folder of
 // the upgraded copy. The caller removes o.WorkDir.
 func UpgradeWorld(src string, o UpgradeOptions) (string, error) {
-	if a, err := filepath.Abs(o.DataDir); err == nil {
-		o.DataDir = a // the server runs in its own folder
-	}
-	sdir := filepath.Join(o.DataDir, "server", o.Version)
-	if err := os.MkdirAll(sdir, 0o755); err != nil {
-		return "", err
-	}
-	v, err := loadServerVersion(o.Version, sdir)
+	java, sdir, err := prepareServer(&o)
 	if err != nil {
 		return "", err
 	}
-	jar := filepath.Join(sdir, "server.jar")
-	if fileSHA1(jar) != v.Downloads.Server.SHA1 {
-		o.logf("downloading the official Minecraft %s server (%.0f MB)", o.Version, float64(v.Downloads.Server.Size)/(1<<20))
-		err := downloadChecked(v.Downloads.Server.URL, jar, v.Downloads.Server.SHA1, func(done int64) {
-			o.progress("server", done, v.Downloads.Server.Size)
-		})
-		if err != nil {
-			return "", fmt.Errorf("download the Minecraft server: %w", err)
-		}
-	}
-	java, err := serverJava(o.DataDir, v.JavaVersion.Component, v.JavaVersion.MajorVersion, &o)
-	if err != nil {
-		return "", err
-	}
-	o.logf("Java: %s", java)
 
 	world := filepath.Join(o.WorkDir, "world")
 	if err := os.MkdirAll(o.WorkDir, 0o755); err != nil {
@@ -106,14 +85,7 @@ func UpgradeWorld(src string, o UpgradeOptions) (string, error) {
 	if err := copyWorld(src, world, func(done, total int64) { o.progress("copy", done, total) }); err != nil {
 		return "", fmt.Errorf("copy the world: %w", err)
 	}
-	// Chunks kept loaded with /forceload would be loaded (and partly
-	// generated anew) when the server starts after the upgrade.
-	filepath.WalkDir(world, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && d.Name() == "chunks.dat" && filepath.Base(filepath.Dir(p)) == "data" {
-			os.Remove(p)
-		}
-		return nil
-	})
+	removeForced(world)
 	if err := runUpgrade(java, sdir, o.WorkDir, &o); err != nil {
 		return "", err
 	}
@@ -191,7 +163,18 @@ var bigClient = &http.Client{} // large files: no overall timeout
 // downloadChecked downloads url to dst (through a temporary file) and
 // checks its SHA-1.
 func downloadChecked(url, dst, sum string, progress func(done int64)) error {
-	resp, err := bigClient.Get(url)
+	return downloadHashed(url, dst, sum, sha1.New, progress)
+}
+
+// downloadHashed downloads url to dst (through a temporary file) and checks
+// its hash (hex).
+func downloadHashed(url, dst, sum string, newHash func() hash.Hash, progress func(done int64)) error {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := bigClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -207,7 +190,7 @@ func downloadChecked(url, dst, sum string, progress func(done int64)) error {
 	if err != nil {
 		return err
 	}
-	h := sha1.New()
+	h := newHash()
 	var done int64
 	buf := make([]byte, 256<<10)
 	for {

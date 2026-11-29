@@ -1,0 +1,217 @@
+package update
+
+import (
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"mcconv/internal/world"
+)
+
+// writeRegion writes a region file whose header lists the given chunks
+// (local coordinates); the chunk data itself is not needed.
+func writeRegion(t *testing.T, path string, chunks [][2]int) {
+	t.Helper()
+	hdr := make([]byte, 8192)
+	for i, c := range chunks {
+		binary.BigEndian.PutUint32(hdr[(c[1]*32+c[0])*4:], uint32(2+i)<<8|1)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, hdr, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSourceChunksAndTiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "level.dat"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg := filepath.Join(dir, "dimensions", "minecraft", "overworld", "region")
+	// r.0.0: a full 16 x 16 tile (chunks 0..15) and a partial one (16..18, 0..1)
+	var full [][2]int
+	for x := 0; x < 16; x++ {
+		for z := 0; z < 16; z++ {
+			full = append(full, [2]int{x, z})
+		}
+	}
+	full = append(full, [2]int{16, 0}, [2]int{18, 1})
+	writeRegion(t, filepath.Join(reg, "r.0.0.mca"), full)
+	// r.-1.-1: one chunk at (-1, -1)
+	writeRegion(t, filepath.Join(reg, "r.-1.-1.mca"), [][2]int{{31, 31}})
+	os.MkdirAll(filepath.Join(dir, "dimensions", "minecraft", "overworld", "data"), 0o755)
+
+	set, err := SourceChunks(dir, []world.Dimension{world.Overworld})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Len() != 256+2+1 {
+		t.Fatalf("chunks: %d", set.Len())
+	}
+	for _, c := range [][2]int{{0, 0}, {15, 15}, {16, 0}, {18, 1}, {-1, -1}} {
+		if !set.Has(world.Overworld, c[0], c[1]) {
+			t.Errorf("missing %v", c)
+		}
+	}
+	for _, c := range [][2]int{{17, 0}, {16, 1}, {-1, 0}, {0, -1}, {-32, -32}} {
+		if set.Has(world.Overworld, c[0], c[1]) {
+			t.Errorf("unexpected %v", c)
+		}
+	}
+	if set.Has(world.Nether, 0, 0) {
+		t.Error("nether chunk")
+	}
+	tiles := set.tiles()
+	if len(tiles) != 3 {
+		t.Fatalf("tiles: %+v", tiles)
+	}
+	// sorted by z, then x
+	want := []genTile{
+		{dim: world.Overworld, tx: -1, tz: -1, minX: -1, minZ: -1, maxX: -1, maxZ: -1},
+		{dim: world.Overworld, tx: 0, tz: 0, minX: 0, minZ: 0, maxX: 15, maxZ: 15},
+		{dim: world.Overworld, tx: 1, tz: 0, minX: 16, minZ: 0, maxX: 18, maxZ: 1},
+	}
+	for i, w := range want {
+		if tiles[i] != w {
+			t.Errorf("tile %d: %+v, want %+v", i, tiles[i], w)
+		}
+	}
+	if tiles[2].chunks() != 6 {
+		t.Errorf("partial tile chunks: %d", tiles[2].chunks())
+	}
+
+	// the data pack has one counting function per rectangle size
+	wdir := filepath.Join(t.TempDir(), "world")
+	if err := writeGenPack(wdir, tiles); err != nil {
+		t.Fatal(err)
+	}
+	fdir := filepath.Join(wdir, "datapacks", genPack, "data", "mcconv", "function")
+	for name, lines := range map[string]int{"rect_1_1.mcfunction": 1, "rect_16_16.mcfunction": 256, "rect_3_2.mcfunction": 6} {
+		b, err := os.ReadFile(filepath.Join(fdir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(b), "\n"); n != lines {
+			t.Errorf("%s: %d lines, want %d", name, n, lines)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(fdir, "rect_3_2.mcfunction"))
+	if !strings.Contains(string(b), "execute if loaded ~32 0 ~16 run scoreboard players add #n mcconv 1\n") {
+		t.Errorf("rect_3_2:\n%s", b)
+	}
+}
+
+func TestGenerateStateMatches(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	writeRegion(t, filepath.Join(src, "dimensions", "minecraft", "overworld", "region", "r.0.0.mca"), [][2]int{{0, 0}})
+	if err := os.WriteFile(filepath.Join(src, "level.dat"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dims := []world.Dimension{world.Overworld}
+	abs, _ := filepath.Abs(src)
+	work := filepath.Join(dir, "work")
+	os.MkdirAll(work, 0o755)
+	st := &GenerateState{Source: abs, Stamp: sourceStamp(src, dims), Version: "26.3", Done: []string{"0:0:0"}}
+	if err := st.save(work); err != nil {
+		t.Fatal(err)
+	}
+	got := ReadGenerateState(work)
+	if got == nil || len(got.Done) != 1 || !got.Matches(src, dims, "26.3") {
+		t.Fatalf("state: %+v", got)
+	}
+	if got.Matches(src, dims, "26.4") {
+		t.Error("matches another server version")
+	}
+	if got.Matches(src, []world.Dimension{world.Overworld, world.Nether}, "26.3") {
+		t.Error("matches other dimensions")
+	}
+	// a changed source world starts again
+	writeRegion(t, filepath.Join(src, "dimensions", "minecraft", "overworld", "region", "r.1.0.mca"), [][2]int{{0, 0}})
+	if got.Matches(src, dims, "26.3") {
+		t.Error("matches a changed world")
+	}
+	if ReadGenerateState(filepath.Join(dir, "none")) != nil {
+		t.Error("state in a missing folder")
+	}
+}
+
+func TestPartsForAndSplitMerge(t *testing.T) {
+	// 8 region columns (-4..3), one tile row
+	var tiles []genTile
+	for tx := -8; tx < 8; tx++ {
+		tiles = append(tiles, genTile{dim: world.Overworld, tx: tx, minX: tx * 16, maxX: tx*16 + 15, maxZ: 15})
+	}
+	if n, _ := partsFor(tiles, 1); n != 1 {
+		t.Errorf("servers 1: %d", n)
+	}
+	n, split := partsFor(tiles, 0)
+	if n != 2 || split != 0 {
+		t.Errorf("auto: %d servers, split %d", n, split)
+	}
+	if n, _ := partsFor(tiles[:4], 0); n != 1 {
+		t.Errorf("auto, 2 columns: %d servers", n)
+	}
+	if n, split := partsFor(tiles[:4], 2); n != 2 || split != -3 {
+		t.Errorf("2 servers, 2 columns: %d, split %d", n, split)
+	}
+
+	work := t.TempDir()
+	w := filepath.Join(work, "world")
+	reg := filepath.Join(w, "dimensions", "minecraft", "overworld", "region")
+	ent := filepath.Join(w, "dimensions", "minecraft", "overworld", "entities")
+	for _, rx := range []int{-2, -1, 0, 1} {
+		writeRegion(t, filepath.Join(reg, fmt.Sprintf("r.%d.0.mca", rx)), [][2]int{{0, 0}})
+		writeRegion(t, filepath.Join(ent, fmt.Sprintf("r.%d.0.mca", rx)), [][2]int{{0, 0}})
+	}
+	os.WriteFile(filepath.Join(w, "level.dat"), []byte("L"), 0o644)
+	if err := splitWorld(work, 0); err != nil {
+		t.Fatal(err)
+	}
+	has := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	r := func(part, rx int) string {
+		return filepath.Join(work, fmt.Sprintf("part%d", part), "world", "dimensions", "minecraft", "overworld", "region", fmt.Sprintf("r.%d.0.mca", rx))
+	}
+	// part 1: columns -2, -1 (own) and 0 (overlap); part 2: -1 (overlap), 0, 1
+	for _, c := range []struct {
+		part, rx int
+		want     bool
+	}{{1, -2, true}, {1, -1, true}, {1, 0, true}, {1, 1, false}, {2, -2, false}, {2, -1, true}, {2, 0, true}, {2, 1, true}} {
+		if has(r(c.part, c.rx)) != c.want {
+			t.Errorf("part %d region %d: %v", c.part, c.rx, !c.want)
+		}
+	}
+	if has(w) || !has(filepath.Join(work, "part2", "world", "level.dat")) {
+		t.Error("world not moved / level.dat not copied")
+	}
+	// the servers generate (mark the files to see which copy is kept) ...
+	for _, part := range []int{1, 2} {
+		for _, rx := range []int{-2, -1, 0, 1, 2} {
+			if p := r(part, rx); has(p) || rx == 2 {
+				os.WriteFile(p, []byte(fmt.Sprintf("part%d", part)), 0o644)
+			}
+		}
+	}
+	os.MkdirAll(work, 0o755)
+	st := &GenerateState{Parts: 2, Split: 0}
+	if err := mergeParts(work, st); err != nil {
+		t.Fatal(err)
+	}
+	for rx, want := range map[int]string{-2: "part1", -1: "part1", 0: "part2", 1: "part2", 2: "part2"} {
+		b, err := os.ReadFile(filepath.Join(reg, fmt.Sprintf("r.%d.0.mca", rx)))
+		if err != nil || string(b) != want {
+			t.Errorf("merged region %d: %q %v, want %s", rx, b, err, want)
+		}
+	}
+	if !has(filepath.Join(ent, "r.1.0.mca")) || !has(filepath.Join(ent, "r.-2.0.mca")) {
+		t.Error("entities not merged")
+	}
+	if has(filepath.Join(work, "part1")) || has(filepath.Join(work, "part2")) || st.Merge != 2 {
+		t.Errorf("parts left, merge %d", st.Merge)
+	}
+}

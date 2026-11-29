@@ -395,6 +395,8 @@ select.input option:disabled { color: var(--text-3); }
 .infobox b { font-weight: 700; }
 .infobox ul { margin: 0; padding-left: 18px; color: var(--text-2); }
 .infobox .eula { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.infobox .keptbox { background: var(--surface); border-radius: 9px; padding: 7px 10px; }
+.infobox code { font-size: 11.5px; word-break: break-all; }
 .infobox .eula input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 .linkbtn { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--bedrock); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .warnbox .switch .txt { color: var(--danger); font-size: 12.5px; }
@@ -574,6 +576,8 @@ const S = {
   job: null, loaded: false, javaVer: '', force: false,
   repl: { bedrock: [], java: [] }, // block replacement rows by target edition
   replErr: { bedrock: [], java: [] }, replWarn: { bedrock: [], java: [] }, replOpen: false, blockIDs: null,
+  gen: {},   // generation info by world path (mcGenInfo)
+  genOn: {}, // "finish generating first" chosen by world path (default: recommended)
 };
 
 function toast(msg, err) {
@@ -685,6 +689,14 @@ async function select(w) {
   S.dests = await mcDestinations(target);
   S.dest = S.dests.length ? S.dests[0].path : '';
   renderSide();
+  if (w.edition === 'java') loadGenInfo(w);
+}
+async function loadGenInfo(w) {
+  try {
+    const g = await mcGenInfo(w.path, [...S.dims]);
+    S.gen[w.path] = g;
+    if (S.sel && S.sel.path === w.path && S.view === 'setup') renderSide();
+  } catch (e) {}
 }
 
 /* ---------- side panel ---------- */
@@ -765,8 +777,52 @@ function oldHTML(w) {
       <li>大きなワールドは時間がかかり、PC に負荷がかかります。ワールドと同じくらいの空き容量が必要です。</li>
       <li>MOD で追加したブロックやアイテムは消えます。</li>
     </ul>
-    <label class="eula"><input type="checkbox" id="f-eula" ${S.eula ? 'checked' : ''}><span>Minecraft の利用規約 (EULA) に同意します</span></label>
-    <button class="linkbtn" id="btn-eula">利用規約を読む</button>
+    ${eulaHTML()}
+  </div>`;
+}
+function eulaHTML() {
+  return `<label class="eula"><input type="checkbox" id="f-eula" ${S.eula ? 'checked' : ''}><span>Minecraft の利用規約 (EULA) に同意します</span></label>
+    <button class="linkbtn" id="btn-eula">利用規約を読む</button>`;
+}
+
+/* ---------- finish generating with the official server ---------- */
+// most chunks of the world are unfinished (maps that leave caves, ores and trees to the game)
+function genRecommended(w) {
+  const g = w && S.gen[w.path];
+  return !!g && g.sampled > 0 && g.unfinished * 2 >= g.sampled;
+}
+function genOn(w) {
+  if (!w || w.edition !== 'java' || !S.gen[w.path]) return false;
+  const v = S.genOn[w.path];
+  return v === undefined ? genRecommended(w) || (S.gen[w.path].kept && S.gen[w.path].matches) : v;
+}
+function genHTML(w) {
+  if (!w || w.edition !== 'java' || !S.gen[w.path]) return '';
+  const g = S.gen[w.path], on = genOn(w), rec = genRecommended(w);
+  if (!rec && !on && !g.kept) return '';
+  const pct = g.sampled ? Math.round(g.unfinished * 100 / g.sampled) : 0;
+  const kept = g.kept ? (g.matches
+    ? `<div class="keptbox">前回の続きがあります: <b>${g.finished ? '生成は終わっています' : `${g.chunks ? Math.floor(g.doneChunks * 100 / g.chunks) : 0}% 生成済み`}</b> (${fmtSize(g.size)})
+        <button class="linkbtn" id="btn-gendel">消して最初からやり直す</button></div>`
+    : `<div class="keptbox">前回の生成のコピー (${fmtSize(g.size)}) がありますが、ワールドが変わったため最初からやり直します。
+        <button class="linkbtn" id="btn-gendel">コピーを消す</button></div>`) : '';
+  return `<div class="infobox">
+    ${rec ? `<div><b>このワールドは、ほとんどのチャンク (調べた中の ${pct}%) が生成の途中です。</b><br>
+    配布マップ (地球マップなど) には、地形だけが作ってあり、洞窟・鉱石・木などはゲームが後から作るものがあります。統合版はこれを作り直さないため、そのまま変換すると、そのチャンクは変換されません。</div>` : ''}
+    <label class="switch"><input type="checkbox" id="f-gen" ${on ? 'checked' : ''}><span class="track"></span>
+      <span class="txt">Java版 のサーバーで生成を終わらせてから変換${rec ? ' (おすすめ)' : ''}<small>洞窟・鉱石・木などを、ゲームと同じ仕組みで作ります</small></span></label>
+    ${on ? `<ul>
+      <li>とても時間がかかり、PC に負荷がかかります。目安は 1 万チャンクで 30 秒ほどです (サーバー 1 台のとき。PC によって変わります)。</li>
+      <li>ワールドのコピーを、ワールドの隣 (<code>${esc(w.folder)}.mcconv-generate</code>) に作ります。ワールドの 2〜3 倍の空き容量が必要です。元のワールドは変更しません。</li>
+      <li>途中で中止しても、次に同じワールドを変換すると、続きから始めます。変換が終わると、コピーは消します。</li>
+    </ul>` : ''}
+    ${on ? `<div class="field"><span class="label">同時に動かすサーバー</span>
+      <div class="seg full" id="f-gensrv">${[[0, '自動'], [1, '1 台'], [2, '2 台']].map(([v, l]) => `<button data-v="${v}" class="${(S.genServers || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="hint">2 台にすると約 2 倍速くなりますが、メモリを約 2 倍使います。自動のときは、大きなワールドだけ 2 台にします。前回の続きから始めるときは、前回と同じ台数で続けます。</div></div>` : ''}
+    ${on ? `<label class="switch"><input type="checkbox" id="f-genoff" ${S.genOfficial ? 'checked' : ''}><span class="track"></span>
+      <span class="txt">公式サーバーで生成する<small>通常はオフ (オフのときは Paper で生成します。約 2 倍速くなります)</small></span></label>` : ''}
+    ${kept}
+    ${on && !isOld(w) ? eulaHTML() : ''}
   </div>`;
 }
 
@@ -788,7 +844,7 @@ function renderSide() {
   const jt = S.sel.edition === 'bedrock' ? javaTargets() : [];
   // Java format changes can lose whole chunks (26.3), so Java needs a confirmation
   const blocked = startBlocked();
-  side.innerHTML = flowHTML() + newerHTML(S.sel) + oldHTML(S.sel) + `
+  side.innerHTML = flowHTML() + newerHTML(S.sel) + oldHTML(S.sel) + genHTML(S.sel) + `
     ${S.sel.edition === 'bedrock' ? `<div class="field"><label for="f-jver">書き出す Java版 のバージョン</label>
       <select class="input" id="f-jver">${jt.length ? jt.map(o => `<option value="${esc(o.name)}" ${o.name === javaTarget() ? 'selected' : ''}>${esc(o.name)}${o.installed ? ' (インストール済み)' : ''}${o.name === S.vlists.tablesJava ? ' ★ 最新' : ''}</option>`).join('') : '<option>読み込み中…</option>'}</select>
       <div class="hint">遊ぶ Java版 と同じバージョンを選んでください。古いバージョンにないブロックやアイテムは、似たものに置き換わります (1.21.1 まで選べます)。</div></div>`
@@ -816,6 +872,8 @@ function renderSide() {
           <div class="hint">少なくすると変換中も他のアプリを快適に使えますが、変換は少し遅くなります。</div></div>
         <label class="switch"><input type="checkbox" id="f-all" ${S.allChunks ? 'checked' : ''}><span class="track"></span>
           <span class="txt">生成途中のチャンクも変換<small>通常はオフ (ゲームが作りかけの地形を再生成します)</small></span></label>
+        ${S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<label class="switch"><input type="checkbox" id="f-gen2"><span class="track"></span>
+          <span class="txt">Java版 のサーバーで生成を終わらせてから変換<small>生成途中のチャンクが多いワールド向け (時間がかかります)</small></span></label>` : ''}
       </div>
     </details>
     <button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}変換を開始</button>`;
@@ -829,6 +887,17 @@ function renderSide() {
   if (fe) fe.onchange = e => { S.eula = e.target.checked; savePrefs(); updateStartBtn(); };
   const be = $('#btn-eula');
   if (be) be.onclick = () => { if (window.mcOpenEULA) mcOpenEULA(); };
+  side.querySelectorAll('#f-gensrv button').forEach(b => b.onclick = () => { S.genServers = +b.dataset.v; savePrefs(); renderSide(); });
+  const go = $('#f-genoff');
+  if (go) go.onchange = e => { S.genOfficial = e.target.checked; savePrefs(); };
+  side.querySelectorAll('#f-gen, #f-gen2').forEach(el => el.onchange = e => { S.genOn[S.sel.path] = e.target.checked; renderSide(); });
+  const gd = $('#btn-gendel');
+  if (gd) gd.onclick = async () => {
+    const w = S.sel, g = S.gen[w.path];
+    if (!confirm(`生成したコピー (${fmtSize(g.size)}) を消します。元のワールドはそのままです。よろしいですか?`)) return;
+    try { await mcDeleteGenerated(w.path); toast('生成したコピーを消しました'); } catch (e) { toast(errText(e), true); }
+    loadGenInfo(w);
+  };
   $('#f-name').oninput = e => { S.name = e.target.value; side.querySelectorAll('.flow .nm')[1].textContent = S.name || S.sel.name; };
   $('#f-dest').onchange = async e => {
     if (e.target.value === '__pick') {
@@ -864,7 +933,7 @@ const shortID = s => s.trim().toLowerCase().replace(/^minecraft:/, '');
 // an id outside "minecraft:" (an add-on or mod block)
 const isCustomID = s => { const m = /^\s*([^:[\s]+)\s*:/.exec(s); return !!m && m[1].toLowerCase() !== 'minecraft'; };
 function startBlocked() {
-  return (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || (isOld(S.sel) && !S.eula) || replErrs().some(Boolean);
+  return (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
 }
 function updateStartBtn() { const b = $('#btn-start'); if (b) b.disabled = startBlocked(); }
 function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim()).length; }
@@ -1088,7 +1157,7 @@ async function start() {
     workers: S.workers, compression: S.comp, allChunks: S.allChunks, memoryMB: S.mem,
     javaVersion: w.edition === 'bedrock' ? javaTarget() : '',
     replace: replRows().filter(r => r.from.trim() || r.to.trim()).map(r => ({ from: r.from.trim(), to: r.to.trim() })),
-    upgradeOld: isOld(w), acceptEula: isOld(w) && !!S.eula,
+    upgradeOld: isOld(w), generate: genOn(w), genOfficial: genOn(w) && !!S.genOfficial, genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
   };
   try {
     const out = await mcStart(req);
@@ -1103,7 +1172,9 @@ function renderRunning(full) {
   const st = j.total < 0 && j.step ? j.step : null; // upgrading an old world
   const pct = st ? (st.n > 0 ? Math.min(100, st.d * 100 / st.n) : null) : j.total > 0 ? Math.min(100, j.done * 100 / j.total) : null;
   const elapsed = (performance.now() - j.start) / 1000;
-  const eta = pct != null && j.rate > 0 ? (j.total - j.done) / j.rate : NaN;
+  const gen = st && st.s === 'generate';
+  const rate = gen ? j.grate : j.rate;
+  const eta = gen ? (j.grate > 0 ? (st.n - st.d) / j.grate : NaN) : pct != null && j.rate > 0 ? (j.total - j.done) / j.rate : NaN;
   const C = 2 * Math.PI * 82;
   if (full || !$('#ring')) {
     $('#side-title').textContent = '変換中';
@@ -1134,15 +1205,16 @@ function renderRunning(full) {
   $('#cap').textContent = st ? stepCap(st) : pct == null ? 'チャンク' : `${fmtN(j.done)} / ${fmtN(j.total)}`;
   $('#pct').style.fontSize = pct == null && j.done >= 1e6 ? '30px' : '';
   $('#phase').textContent = j.phase;
-  $('#st-done').textContent = fmtN(j.done);
-  $('#st-rate').innerHTML = j.rate ? `${fmtN(Math.round(j.rate))} <small>チャンク/秒</small>` : '— <small>チャンク/秒</small>';
+  $('#st-done').textContent = fmtN(gen ? st.d : j.done);
+  $('#st-done').previousElementSibling.textContent = gen ? '生成したチャンク' : '変換済みチャンク';
+  $('#st-rate').innerHTML = rate ? `${fmtN(Math.round(rate))} <small>チャンク/秒</small>` : '— <small>チャンク/秒</small>';
   $('#st-el').textContent = fmtDur(elapsed);
-  $('#st-eta').textContent = pct == null ? '—' : fmtDur(eta);
+  $('#st-eta').textContent = pct == null || isNaN(eta) ? '—' : fmtDur(eta);
 }
-const STEPS = { server: '公式サーバーをダウンロードしています…', java: '公式の Java をダウンロードしています…', copy: 'ワールドをコピーしています…', upgrade: '古い形式のワールドを新しい形式に直しています…' };
+const STEPS = { server: 'サーバーをダウンロードしています…', java: '公式の Java をダウンロードしています…', copy: 'ワールドをコピーしています…', upgrade: '古い形式のワールドを新しい形式に直しています…', generate: 'サーバーでチャンクを生成しています…' };
 function stepCap(st) {
   if (!st.n) return '';
-  if (st.s === 'upgrade') return `${fmtN(st.d)} / ${fmtN(st.n)} チャンク`;
+  if (st.s === 'upgrade' || st.s === 'generate') return `${fmtN(st.d)} / ${fmtN(st.n)} チャンク`;
   const mb = v => (v / 1048576).toFixed(v < 10485760 ? 1 : 0);
   return `${mb(st.d)} / ${mb(st.n)} MB`;
 }
@@ -1183,7 +1255,7 @@ function renderResult() {
     side.innerHTML = `<div class="prog">
       <div class="result"><div class="big-icon ${canceled ? 'cancel' : 'err'}">${icon(canceled ? 'stop' : 'x')}</div>
         <h3>${canceled ? '変換を中止しました' : '変換に失敗しました'}</h3>
-        <p>${canceled ? '途中まで作成したワールドは削除しました。' : '途中まで作成したワールドは削除しました。'}</p>
+        <p>途中まで作成したワールドは削除しました。${j.req.generate ? '<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。' : ''}</p>
         ${!canceled && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
       <div class="log">${j.log.map(logLine).join('')}</div>
       <button class="btn primary big" id="btn-retry">${icon('refresh')}設定に戻る</button>
@@ -1210,6 +1282,9 @@ window.__mc = ev => {
         else if (/convert \d+ chunks/.test(ev.m)) j.phase = '仕上げています…';
         else if (/^target:/.test(ev.m) && j.done === 0) j.phase = 'ワールドを読み込んでいます…';
         else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = '公式サーバーを終了しています…'; }
+        else if (/^generating \d+ tiles/.test(ev.m)) { j.step = { s: 'generate', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
+        else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = 'ワールドを読み込んでいます…'; }
+        else if (/^continuing the generation/.test(ev.m)) j.phase = '前回の続きから生成します…';
         else if (/^upgrading the world/.test(ev.m)) { j.step = { s: 'upgrade', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
         else if (/^this world was saved by an old/.test(ev.m)) j.phase = '古い形式のワールドを直す準備をしています…'; }
       { const el = $('#log'); if (el) { el.insertAdjacentHTML('beforeend', logLine(ev.m)); el.scrollTop = el.scrollHeight; } }
@@ -1224,6 +1299,11 @@ window.__mc = ev => {
         if (j.done > 0 && /準備|読み込|公式サーバー/.test(j.phase)) j.phase = 'チャンクを変換しています…'; }
       break;
     case 'step': if (!j) break;
+      if (ev.s === 'generate') { // speed over the last minute (the server works in bursts)
+        const now = performance.now(), g = j.gsamples || (j.gsamples = []);
+        g.push([now, ev.d]); while (g.length > 2 && now - g[0][0] > 60000) g.shift();
+        if (g[g.length - 1][0] - g[0][0] > 5000) j.grate = (g[g.length - 1][1] - g[0][1]) / ((g[g.length - 1][0] - g[0][0]) / 1000);
+      }
       j.step = { s: ev.s, d: ev.d, n: ev.n }; j.phase = STEPS[ev.s] || j.phase;
       break;
     case 'done': if (j) { j.stats = ev; j.done = ev.chunks; j.end = performance.now(); } break;
@@ -1276,7 +1356,7 @@ document.querySelectorAll('#theme-seg button').forEach(b => b.onclick = () => se
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
-  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, allChunks: S.allChunks, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula })); } catch (e) {}
+  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, allChunks: S.allChunks, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genOfficial: !!S.genOfficial, genServers: S.genServers || 0 })); } catch (e) {}
 }
 function loadPrefs() {
   let p = null;
@@ -1287,6 +1367,8 @@ function loadPrefs() {
   if (p.mem >= 0 && (!S.totalMem || p.mem < S.totalMem)) S.mem = p.mem;
   S.allChunks = !!p.allChunks;
   S.eula = !!p.eula;
+  S.genOfficial = !!p.genOfficial;
+  if ([0, 1, 2].includes(p.genServers)) S.genServers = p.genServers;
   if (typeof p.javaVer === 'string') S.javaVer = p.javaVer;
   if (p.repl) for (const k of ['bedrock', 'java']) {
     if (Array.isArray(p.repl[k])) S.repl[k] = p.repl[k].filter(r => r && typeof r.from === 'string' && typeof r.to === 'string').map(r => ({ from: r.from, to: r.to }));

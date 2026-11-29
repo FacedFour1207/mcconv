@@ -47,6 +47,9 @@ type Options struct {
 	// Replace maps source block ids to the target edition blocks that
 	// replace them (see ParseReplace); it adds to overrides.json.
 	Replace map[string]string
+	// OnlyChunks, if set, limits a Java source to the chunks it accepts
+	// (the others are left out, not counted as skipped).
+	OnlyChunks func(dim world.Dimension, cx, cz int) bool
 }
 
 // ErrCanceled is returned when Options.Cancel was closed.
@@ -212,6 +215,9 @@ func JavaToBedrock(srcDir, dstDir string, opts Options) (*Stats, error) {
 			regions = append(regions, rf.er)
 		}
 		for _, c := range rf.r.Chunks() {
+			if opts.OnlyChunks != nil && !opts.OnlyChunks(rf.dim, rf.r.RX*32+c[0], rf.r.RZ*32+c[1]) {
+				continue
+			}
 			refs = append(refs, newChunkRef(rf.r, rf.er, c[0], c[1], rf.dim))
 		}
 	}

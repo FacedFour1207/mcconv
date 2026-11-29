@@ -2,16 +2,19 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
 	"runtime/trace"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mcconv/internal/config"
@@ -53,7 +56,12 @@ func main() {
 		memMB      = flag.Int("mem", 0, "memory limit in MB (0 = none; lower uses less RAM but converts slower)")
 		javaVer    = flag.String("java-version", "", "Java version to write, 1.21.1 or newer (default: versions.json, else the tables' version)")
 		upgradeOld = flag.Bool("upgrade-old", false, "Java worlds older than 1.21.1: first upgrade a copy with the official Minecraft server (--forceUpgrade; downloads the server, and Java if none is found). Needs -accept-eula")
-		acceptEULA = flag.Bool("accept-eula", false, "accept the Minecraft EULA (https://aka.ms/MinecraftEULA), needed to run the official server for -upgrade-old")
+		acceptEULA = flag.Bool("accept-eula", false, "accept the Minecraft EULA (https://aka.ms/MinecraftEULA), needed to run the official server for -upgrade-old and -generate")
+		generate   = flag.Bool("generate", false, "Java worlds with unfinished chunks (maps that leave caves, ores and trees to the game): first let the official Minecraft server finish generating a copy. Needs -accept-eula. A stopped run continues where it left off")
+		genPar     = flag.Int("generate-parallel", update.DefaultParallel, "tiles of 16 x 16 chunks the server generates at the same time (-generate)")
+		genServer  = flag.String("generate-server", "paper", "server for -generate: paper (faster; the official server is used when Paper is not available) or official")
+		genServers = flag.Int("generate-servers", 0, "servers that generate at the same time for -generate: 1 or 2 (about twice as fast; the world is split in two with an overlap, so there is no seam). 0 = 2 for worlds at least 8 region files wide")
+		keepGen    = flag.Bool("keep-generated", false, "keep the generated Java copy (next to the input: <input>.mcconv-generate) after converting (-generate)")
 		replace    = flag.String("replace", "", "replace blocks: from=to,from=to (source edition id = target edition id, e.g. barrier=invisible_bedrock; add-on / mod ids may have states: stone=addon:custom_block[stage=1])")
 	)
 	flag.Usage = func() {
@@ -156,9 +164,22 @@ func main() {
 			fatal(fmt.Errorf("unknown dimension %q", d))
 		}
 	}
+	genWork := ""
+	listenCancel(*jsonOut)
+	if *generate && from != "java" {
+		fatal(fmt.Errorf("-generate works on Java worlds only"))
+	}
 	if from == "java" {
 		var upErr error
-		in, upErr = upgradeIfOld(in, out, *upgradeOld, *acceptEULA, cfg.Dir, *jsonOut, *quiet)
+		if *generate {
+			var set *update.ChunkSet
+			in, set, genWork, upErr = generateFirst(in, *upgradeOld, *acceptEULA, cfg.Dir, opts.Dimensions, *genPar, *genServer, *genServers, *jsonOut, *quiet)
+			if set != nil {
+				opts.OnlyChunks = set.Has
+			}
+		} else {
+			in, upErr = upgradeIfOld(in, out, *upgradeOld, *acceptEULA, cfg.Dir, *jsonOut, *quiet)
+		}
 		if upErr != nil {
 			if *jsonOut {
 				jsonFatal(upErr)
@@ -166,8 +187,15 @@ func main() {
 			fatal(upErr)
 		}
 	}
+	// the generated copy is kept for the next run until the conversion succeeds
+	finishGenerated := func() {
+		if genWork != "" && !*keepGen {
+			removeAllRetry(genWork)
+		}
+	}
 	if *jsonOut {
 		runJSON(in, out, from, opts)
+		finishGenerated()
 		cleanup()
 		return
 	}
@@ -212,6 +240,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	finishGenerated()
 	cleanup()
 	fmt.Fprintf(os.Stderr, "done in %v: %d chunks converted, %d skipped, %d failed, %d block entities, %d entities\n",
 		st.Duration.Round(time.Millisecond), st.Chunks, st.Skipped, st.Failed, st.BlockEntities, st.Entities)
@@ -374,6 +403,121 @@ func upgradeIfOld(in, out string, allowed, eula bool, dataDir string, jsonOut, q
 		return "", err
 	}
 	return dir, nil
+}
+
+// generateFirst lets the official server finish generating a copy of the
+// Java world in (upgrading it first when it is older than mcconv reads).
+// It returns the copy, the chunks of the source (only these are converted)
+// and the work folder.
+func generateFirst(in string, upgradeAllowed, eula bool, dataDir string, dims []world.Dimension, parallel int, server string, servers int, jsonOut, quiet bool) (string, *update.ChunkSet, string, error) {
+	if servers < 0 || servers > 2 {
+		return "", nil, "", fmt.Errorf("-generate-servers must be 0, 1 or 2, not %d", servers)
+	}
+	if server != "paper" && server != "official" {
+		return "", nil, "", fmt.Errorf("-generate-server must be paper or official, not %q", server)
+	}
+	w, err := java.Open(in)
+	if err != nil {
+		return "", nil, "", err
+	}
+	dv := w.ReadDataVersion()
+	old := dv < translate.MinJavaDataVersion
+	if old && !upgradeAllowed {
+		return "", nil, "", fmt.Errorf("this world was saved by an old Java Edition (DataVersion %d); add -upgrade-old as well to upgrade it before generating", dv)
+	}
+	if !eula {
+		return "", nil, "", fmt.Errorf("generating the world runs the official Minecraft server, which needs the Minecraft EULA (https://aka.ms/MinecraftEULA): add -accept-eula if you accept it")
+	}
+	if dataDir == "" {
+		dataDir = config.DefaultDir()
+	}
+	work := update.GenerateDir(in)
+	logf := func(format string, args ...any) {
+		if jsonOut {
+			jsonEmit(map[string]any{"t": "log", "m": fmt.Sprintf(format, args...)})
+		} else {
+			fmt.Fprintf(os.Stderr, format+"\n", args...)
+		}
+	}
+	finished := false
+	cleanups = append(cleanups, func() {
+		if !finished {
+			logf("the partly generated copy is kept in %s: run the same conversion again to continue (delete the folder to start over)", work)
+		}
+	})
+	var last time.Time
+	lastStep := ""
+	progress := func(step string, done, total int64) {
+		if time.Since(last) < 150*time.Millisecond && done != total && step == lastStep {
+			return
+		}
+		last, lastStep = time.Now(), step
+		if jsonOut {
+			jsonEmit(map[string]any{"t": "step", "s": step, "d": done, "n": total})
+		} else if !quiet {
+			unit := "MB"
+			d, n := float64(done)/(1<<20), float64(total)/(1<<20)
+			if step == "upgrade" || step == "generate" {
+				unit, d, n = "chunks", float64(done), float64(total)
+			}
+			fmt.Fprintf(os.Stderr, "\r%s: %.0f / %.0f %s   ", step, d, n, unit)
+			if done == total {
+				fmt.Fprint(os.Stderr, "\n")
+			}
+		}
+	}
+	generating.Store(true)
+	defer generating.Store(false)
+	dir, set, err := update.GenerateWorld(in, update.GenerateOptions{
+		UpgradeOptions: update.UpgradeOptions{DataDir: dataDir, Version: java.ReadFormatName, WorkDir: work, Logf: logf, Progress: progress},
+		Upgrade:        old,
+		Parallel:       parallel,
+		Server:         server,
+		Servers:        servers,
+		Cancel:         genCancel,
+		Dimensions:     dims,
+	})
+	if err != nil {
+		return "", nil, "", err
+	}
+	finished = true
+	return dir, set, work, nil
+}
+
+// A cancel (a "cancel" line on stdin from the GUI, or Ctrl+C) during a
+// generation lets the servers save and stop, so the next run continues
+// cleanly; at any other time mcconv stops at once.
+var (
+	genCancel  = make(chan struct{})
+	cancelOnce sync.Once
+	generating atomic.Bool
+)
+
+func listenCancel(fromStdin bool) {
+	cancel := func() {
+		if !generating.Load() {
+			cleanup()
+			os.Exit(1)
+		}
+		cancelOnce.Do(func() { close(genCancel) })
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	go func() {
+		for range sig {
+			cancel()
+		}
+	}()
+	if fromStdin {
+		go func() {
+			sc := bufio.NewScanner(os.Stdin)
+			for sc.Scan() {
+				if strings.TrimSpace(sc.Text()) == "cancel" {
+					cancel()
+				}
+			}
+		}()
+	}
 }
 
 // removeAllRetry removes a folder; files may still be held for a moment by

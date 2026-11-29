@@ -92,6 +92,8 @@ func Run() error {
 	bind("mcSaveVersions", app.SaveVersions)
 	bind("mcBlockIDs", app.BlockIDs)
 	bind("mcCheckReplace", app.CheckReplace)
+	bind("mcGenInfo", app.GenInfo)
+	bind("mcDeleteGenerated", app.DeleteGenerated)
 	bind("mcPickFolder", func(title, initial string) string { return pickFolder(hwnd, title, initial) })
 	bind("mcOpen", openInExplorer)
 	bind("mcOpenEULA", func() error { return exec.Command("explorer.exe", eulaURL).Start() })

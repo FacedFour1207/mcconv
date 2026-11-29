@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +37,8 @@ type App struct {
 
 type job struct {
 	cmd      *exec.Cmd
-	out      string // output world ("" for update-data)
+	stdin    io.WriteCloser // "cancel": a generation saves its progress before stopping
+	out      string         // output world ("" for update-data)
 	canceled bool
 }
 
@@ -169,6 +171,12 @@ type StartRequest struct {
 	// server first (the user accepted the Minecraft EULA on the page)
 	UpgradeOld bool `json:"upgradeOld"`
 	AcceptEULA bool `json:"acceptEula"`
+	// let the official server finish generating a copy first (kept next to
+	// the source until a conversion succeeds)
+	Generate bool `json:"generate"`
+	// GenOfficial generates with the official server instead of Paper
+	GenOfficial bool `json:"genOfficial"`
+	GenServers  int  `json:"genServers"` // 0 = automatic, 1 or 2
 }
 
 // eulaURL is the Minecraft EULA, shown before the official server runs.
@@ -223,11 +231,23 @@ func (a *App) Start(r StartRequest) (string, error) {
 	if repl != "" {
 		args = append(args, "-replace", repl)
 	}
-	if r.UpgradeOld {
+	if r.UpgradeOld || r.Generate {
 		if !r.AcceptEULA {
-			return "", errors.New("古いワールドを直すには、Minecraft の利用規約 (EULA) への同意が必要です")
+			return "", errors.New("公式サーバーを使うには、Minecraft の利用規約 (EULA) への同意が必要です")
 		}
-		args = append(args, "-upgrade-old", "-accept-eula")
+		if r.UpgradeOld {
+			args = append(args, "-upgrade-old")
+		}
+		if r.Generate {
+			args = append(args, "-generate")
+			if r.GenOfficial {
+				args = append(args, "-generate-server", "official")
+			}
+			if r.GenServers == 1 || r.GenServers == 2 {
+				args = append(args, "-generate-servers", strconv.Itoa(r.GenServers))
+			}
+		}
+		args = append(args, "-accept-eula")
 	}
 	args = append(args, r.Source, out)
 	return out, a.run(&job{out: out}, args, false)
@@ -247,6 +267,11 @@ func (a *App) UpdateData() error {
 func (a *App) run(j *job, args []string, update bool) error {
 	cmd := exec.Command(a.exe, args...)
 	hideWindow(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	j.stdin = stdin
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -320,8 +345,16 @@ func (a *App) Cancel() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.job != nil && a.job.cmd.Process != nil {
-		a.job.canceled = true
-		a.job.cmd.Process.Kill()
+		j := a.job
+		j.canceled = true
+		// a generation stops its servers after saving (the next run continues
+		// cleanly); anything else stops at once. Stopped anyway after a while.
+		if _, err := io.WriteString(j.stdin, "cancel\n"); err != nil {
+			j.cmd.Process.Kill()
+			return
+		}
+		p := j.cmd.Process
+		time.AfterFunc(2*time.Minute, func() { p.Kill() })
 	}
 }
 
