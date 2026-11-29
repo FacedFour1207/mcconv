@@ -216,6 +216,7 @@ main {
 }
 .card.sel .check { display: grid; }
 .card .title { font-weight: 650; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.card .meta .tag { font-weight: 700; color: var(--accent-ink); }
 .card .meta { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--text-3); font-size: 12px; padding: 0 2px 2px; }
 .card .meta span { white-space: nowrap; }
 .empty {
@@ -585,6 +586,7 @@ main .panel { animation: rise .25s ease both; }
         </div>
         <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="q" placeholder="ワールドを検索" data-en-placeholder="Search worlds"></label>
         <button class="btn" id="btn-pick"><svg class="icon"><use href="#i-folder"/></svg><span data-en="Open a folder">フォルダから開く</span></button>
+        <button class="btn" id="btn-pickfile"><svg class="icon"><use href="#i-cube"/></svg><span data-en="Open a file (.mcworld / .zip)">ファイルから開く (.mcworld / .zip)</span></button>
       </div>
       <div class="worlds"><div class="grid" id="grid"></div></div>
     </section>
@@ -755,7 +757,7 @@ function renderGrid() {
     return `<button class="card ${S.sel && S.sel.path === w.path ? 'sel' : ''}" data-path="${esc(w.path)}" style="animation-delay:${Math.min(i, 12) * 25}ms" title="${esc(w.path)}">
       <div class="thumb">${thumb}<span class="badge ${w.edition}">${ED[w.edition]}</span><span class="check">${icon('check')}</span></div>
       <div class="title">${esc(w.name)}</div>
-      <div class="meta">${w.version ? `<span>${esc(w.version)}</span>` : ''}${w.mode ? `<span>${esc(w.mode)}</span>` : ''}<span>${fmtAgo(w.lastPlayed)}</span>${sz != null ? `<span>${fmtSize(sz)}</span>` : ''}</div>
+      <div class="meta">${w.archive ? `<span class="tag">${esc(w.folder.split('.').pop().toLowerCase() === 'mcworld' ? '.mcworld' : '.zip')}</span>` : ''}${w.version ? `<span>${esc(w.version)}</span>` : ''}${w.mode ? `<span>${esc(w.mode)}</span>` : ''}<span>${fmtAgo(w.lastPlayed)}</span>${sz != null ? `<span>${fmtSize(sz)}</span>` : ''}</div>
     </button>`;
   }).join('');
 }
@@ -776,16 +778,23 @@ async function loadWorlds() {
   renderGrid();
 }
 $('#btn-reload').onclick = loadWorlds;
-$('#btn-pick').onclick = async () => {
-  if (S.view === 'running') return;
-  const p = await mcPickFolder(t('変換するワールドのフォルダを選択', 'Choose the folder of the world to convert'), '');
-  if (!p) return;
+// open a world from a folder or a .mcworld / .zip (picked, or dropped)
+async function openPath(p) {
+  if (!p || S.view === 'running') return;
   try {
     const w = await mcInspect(p);
     if (!allWorlds().some(x => x.path === w.path)) S.extra.unshift(w);
     S.tab = w.edition;
     select(w);
   } catch (e) { toast(errText(e), true); }
+}
+$('#btn-pick').onclick = async () => {
+  if (S.view === 'running') return;
+  openPath(await mcPickFolder(t('変換するワールドのフォルダを選択', 'Choose the folder of the world to convert'), ''));
+};
+$('#btn-pickfile').onclick = async () => {
+  if (S.view === 'running' || !window.mcPickWorldFile) return;
+  openPath(await mcPickWorldFile());
 };
 
 function setPage(p) {
@@ -1333,7 +1342,7 @@ async function start() {
     workers: S.workers, compression: S.comp, allChunks: false, memoryMB: S.mem,
     javaVersion: w.edition === 'bedrock' ? javaTarget() : '',
     replace: replRows().filter(r => r.from.trim() || r.to.trim()).map(r => ({ from: r.from.trim(), to: r.to.trim() })),
-    upgradeOld: isOld(w), generate: genOn(w), genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
+    archive: !!w.archive, upgradeOld: isOld(w), generate: genOn(w), genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
   };
   // free space: warn first; the person can still start anyway
   if (!S.ignoreSpace && window.mcCheckSpace) {
@@ -1459,6 +1468,7 @@ function renderRunning(full) {
 }
 /* ---------- the steps of a job (shown as a checklist) ---------- */
 const STEP_LIST = [
+  ['unzip', 'ファイルの展開', 'Unpack the file', r => r.archive],
   ['prep', 'サーバーと Java の準備', 'Prepare the server and Java', r => r.upgradeOld || r.generate],
   ['copy', 'ワールドのコピー', 'Copy the world', r => r.upgradeOld || r.generate],
   ['upgrade', '古い形式を新しい形式に直す', 'Upgrade the old format', r => r.upgradeOld],
@@ -1556,6 +1566,7 @@ const STEPS = {
   get server() { return t('サーバーをダウンロードしています…', 'Downloading the server…'); },
   get java() { return t('公式の Java をダウンロードしています…', 'Downloading the official Java…'); },
   get copy() { return t('ワールドをコピーしています…', 'Copying the world…'); },
+  get unzip() { return t('ファイルを展開しています…', 'Unpacking the file…'); },
   get upgrade() { return t('古い形式のワールドを新しい形式に直しています…', 'Upgrading the old world format…'); },
   get generate() { return t('サーバーでチャンクを生成しています…', 'Generating chunks with the server…'); },
 };
@@ -1636,6 +1647,7 @@ window.__mc = ev => {
         else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = t('公式サーバーを終了しています…', 'Stopping the official server…'); }
         else if (/^generating \d+ tiles/.test(ev.m)) { reach(j, 'generate'); j.step = { s: 'generate', d: 0, n: 0 }; j.phase = t('サーバーを起動しています…', 'Starting the server…'); }
         else if (/^the server and Java are ready/.test(ev.m)) { stepDone(j, 'prep'); delete j.stepNote.prep; }
+        else if (/^using the world unpacked earlier/.test(ev.m)) { j.stepNote.unzip = ['前回展開したものを使います', 'Using the earlier unpacked world']; stepDone(j, 'unzip'); }
         else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = t('ワールドを読み込んでいます…', 'Reading the world…'); }
         else if (/^continuing the generation/.test(ev.m)) {
           j.phase = t('前回の続きから生成します…', 'Continuing the earlier generation…');

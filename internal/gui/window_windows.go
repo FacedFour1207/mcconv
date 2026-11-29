@@ -118,6 +118,10 @@ func Run() error {
 	bind("mcCheckSpace", app.CheckSpace)
 	bind("mcDeleteGenerated", app.DeleteGenerated)
 	bind("mcPickFolder", func(title, initial string) string { return pickFolder(hwnd, title, initial) })
+	bind("mcPickWorldFile", func() string {
+		return fileDialog(hwnd, false, tr("変換するワールドのファイルを選択", "Choose the world file to convert"), "", "", "",
+			tr("Minecraft のワールド (*.mcworld, *.zip)", "Minecraft worlds (*.mcworld, *.zip)"), "*.mcworld;*.zip")
+	})
 	bind("mcOpen", openInExplorer)
 	bind("mcOpenEULA", func() error { return exec.Command("explorer.exe", eulaURL).Start() })
 	bind("mcSetDark", func(dark bool) { setDarkTitleBar(hwnd, dark) })
@@ -226,4 +230,82 @@ func comCall(obj uintptr, i int, args ...uintptr) uintptr {
 	fn := vtbl[i]
 	r, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
 	return r
+}
+
+// fileDialog shows the Windows open or save dialog for one file. filters are
+// pairs of name and pattern ("Minecraft worlds", "*.mcworld;*.zip").
+// It returns the chosen path, or "" if canceled.
+func fileDialog(owner uintptr, save bool, title, folder, name, ext string, filters ...string) string {
+	procCoInit.Call(0, 2)                                                                                                                  // COINIT_APARTMENTTHREADED (already initialised by WebView2)
+	clsid := windows.GUID{Data1: 0xDC1C5A9C, Data2: 0xE88A, Data3: 0x4DDE, Data4: [8]byte{0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7}} // FileOpenDialog
+	iid := windows.GUID{Data1: 0xD57C7288, Data2: 0xD4AD, Data3: 0x4768, Data4: [8]byte{0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60}}   // IFileOpenDialog
+	if save {
+		clsid = windows.GUID{Data1: 0xC0B4E2F3, Data2: 0xBA21, Data3: 0x4773, Data4: [8]byte{0x8D, 0xBA, 0x33, 0x5E, 0xC9, 0x46, 0xEB, 0x8B}} // FileSaveDialog
+		iid = windows.GUID{Data1: 0x84BCCD23, Data2: 0x5FDE, Data3: 0x4CDB, Data4: [8]byte{0xAE, 0xA4, 0xAF, 0x64, 0xB8, 0x3D, 0x78, 0xAB}}   // IFileSaveDialog
+	}
+	var dlg uintptr
+	if hr, _, _ := procCoCreate.Call(uintptr(unsafe.Pointer(&clsid)), 0, 1 /*CLSCTX_INPROC_SERVER*/, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&dlg))); hr != 0 {
+		return ""
+	}
+	defer comCall(dlg, 2) // Release
+	var opts uintptr
+	comCall(dlg, 10, uintptr(unsafe.Pointer(&opts))) // GetOptions
+	if save {
+		comCall(dlg, 9, opts|0x2|0x40) // SetOptions: OVERWRITEPROMPT | FORCEFILESYSTEM
+	} else {
+		comCall(dlg, 9, opts|0x40|0x800|0x1000) // FORCEFILESYSTEM | PATHMUSTEXIST | FILEMUSTEXIST
+	}
+	type filterSpec struct{ name, spec *uint16 }
+	var specs []filterSpec
+	for i := 0; i+1 < len(filters); i += 2 {
+		n, _ := syscall.UTF16PtrFromString(filters[i])
+		s, _ := syscall.UTF16PtrFromString(filters[i+1])
+		specs = append(specs, filterSpec{n, s})
+	}
+	if len(specs) > 0 {
+		comCall(dlg, 4, uintptr(len(specs)), uintptr(unsafe.Pointer(&specs[0]))) // SetFileTypes
+	}
+	if t, err := syscall.UTF16PtrFromString(title); err == nil && title != "" {
+		comCall(dlg, 17, uintptr(unsafe.Pointer(t))) // SetTitle
+	}
+	if name != "" {
+		n, _ := syscall.UTF16PtrFromString(name)
+		comCall(dlg, 15, uintptr(unsafe.Pointer(n))) // SetFileName
+	}
+	if ext != "" {
+		e, _ := syscall.UTF16PtrFromString(ext)
+		comCall(dlg, 22, uintptr(unsafe.Pointer(e))) // SetDefaultExtension
+	}
+	if folder != "" {
+		itemIID := windows.GUID{Data1: 0x43826D1E, Data2: 0xE718, Data3: 0x42EE, Data4: [8]byte{0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE}}
+		p, _ := syscall.UTF16PtrFromString(folder)
+		var item uintptr
+		if hr, _, _ := procSHCreateItem.Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&itemIID)), uintptr(unsafe.Pointer(&item))); hr == 0 {
+			comCall(dlg, 12, item) // SetFolder
+			comCall(item, 2)
+		}
+	}
+	if hr := comCall(dlg, 3, owner); hr != 0 { // Show (canceled = ERROR_CANCELLED)
+		return ""
+	}
+	var item uintptr
+	if hr := comCall(dlg, 20, uintptr(unsafe.Pointer(&item))); hr != 0 { // GetResult
+		return ""
+	}
+	defer comCall(item, 2)
+	var out *uint16
+	if hr := comCall(item, 5, 0x80058000, uintptr(unsafe.Pointer(&out))); hr != 0 { // GetDisplayName(SIGDN_FILESYSPATH)
+		return ""
+	}
+	defer procCoTaskMemFree.Call(uintptr(unsafe.Pointer(out)))
+	return windows.UTF16PtrToString(out)
+}
+
+// downloadsDir is the user's Downloads folder ("" if unknown).
+func downloadsDir() string {
+	p, err := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	if err != nil {
+		return ""
+	}
+	return p
 }

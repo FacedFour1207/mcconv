@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"mcconv/internal/archive"
 	"mcconv/internal/java"
 	"mcconv/internal/update"
 	"mcconv/internal/world"
@@ -43,11 +44,16 @@ func dimsOf(names []string) []world.Dimension {
 // GenInfo looks at a Java world for the generation notice.
 func (a *App) GenInfo(path string, dims []string) GenInfo {
 	d := dimsOf(dims)
-	g := GenInfo{Dir: update.GenerateDir(path)}
-	g.Sampled, g.Unfinished = update.SampleUnfinished(path, d, 256)
+	src := genSource(path)
+	g := GenInfo{Dir: update.GenerateDir(src)}
+	if archive.IsArchive(path) && !archive.Unpacked(path) {
+		g.Sampled, g.Unfinished = sampleArchive(path, d)
+	} else {
+		g.Sampled, g.Unfinished = update.SampleUnfinished(src, d, 256)
+	}
 	if st := update.ReadGenerateState(g.Dir); st != nil {
 		g.Kept = true
-		g.Matches = st.Matches(path, d, java.ReadFormatName)
+		g.Matches = st.Matches(src, d, java.ReadFormatName)
 		g.Finished = st.Finished
 		g.DoneChunks, g.Chunks = st.DoneCh, st.Chunks
 		g.Size = dirSize(g.Dir)
@@ -62,9 +68,12 @@ func (a *App) DeleteGenerated(path string) error {
 	if a.job != nil {
 		return errors.New(tr("変換中は消せません", "It cannot be deleted while converting"))
 	}
-	dir := update.GenerateDir(path)
+	dir := update.GenerateDir(genSource(path))
 	if !fileExists(filepath.Join(dir, update.GenerateStateFile)) {
 		return errors.New(tr("生成したコピーが見つかりません", "The generated copy was not found"))
+	}
+	if archive.IsArchive(path) {
+		dir = archive.WorkDir(path) // the unpacked world goes too
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return errors.New(tr("生成したコピーを消せませんでした: ", "The generated copy could not be deleted: ") + err.Error())

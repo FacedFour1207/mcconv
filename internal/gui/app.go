@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"mcconv/internal/archive"
 	"mcconv/internal/config"
 	"mcconv/internal/sysinfo"
 	"mcconv/internal/translate"
@@ -42,6 +43,7 @@ type job struct {
 	stdin    io.WriteCloser // "cancel": a generation saves its progress before stopping
 	out      string         // output world ("" for update-data)
 	gen      string         // folder of the generated copy (-generate), else ""
+	unzip    string         // where a .mcworld / .zip input is unpacked, else ""
 	canceled bool
 	paused   bool // canceled with Pause: the generated copy is kept
 }
@@ -148,6 +150,14 @@ func (a *App) Worlds() map[string][]WorldInfo {
 
 // Inspect reads a world chosen with the folder dialog.
 func (a *App) Inspect(dir string) (*WorldInfo, error) {
+	if archive.IsArchive(dir) {
+		w, err := inspectArchive(dir)
+		if err != nil {
+			return nil, errors.New(tr("このファイルには Minecraft のワールドがありません (level.dat が見つかりません)", "This file has no Minecraft world (no level.dat was found)"))
+		}
+		go func() { a.emit(map[string]any{"t": "size", "path": w.Path, "size": dirSize(w.Path)}) }()
+		return w, nil
+	}
 	w, err := inspectWorld(dir)
 	if err != nil {
 		return nil, errors.New(tr("このフォルダは Minecraft のワールドではありません (level.dat がありません)", "This folder is not a Minecraft world (there is no level.dat)"))
@@ -291,7 +301,10 @@ func (a *App) Start(r StartRequest) (string, error) {
 	args = append(args, "-no-space-check", r.Source, out)
 	j := &job{out: out}
 	if r.Generate {
-		j.gen = update.GenerateDir(r.Source)
+		j.gen = update.GenerateDir(genSource(r.Source))
+	}
+	if archive.IsArchive(r.Source) {
+		j.unzip = archive.WorkDir(r.Source)
 	}
 	return out, a.run(j, args, false)
 }
@@ -377,6 +390,9 @@ func (a *App) run(j *job, args []string, update bool) error {
 			if err := removeAllPatient(j.gen, 2*time.Minute); err != nil {
 				a.emit(map[string]any{"t": "log", "m": "error: could not delete " + j.gen + ": " + err.Error()})
 			}
+		}
+		if canceled && !paused && j.unzip != "" {
+			removeAllPatient(j.unzip, 2*time.Minute) // 中止: the unpacked world too
 		}
 		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "paused": paused, "update": update}
 		if err != nil && !canceled {

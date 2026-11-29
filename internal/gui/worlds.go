@@ -26,6 +26,7 @@ type WorldInfo struct {
 	Mode        string `json:"mode"`
 	Icon        string `json:"icon"`       // data URL or ""
 	LastPlayed  int64  `json:"lastPlayed"` // unix ms
+	Archive     bool   `json:"archive"`    // a .mcworld / .zip file
 }
 
 // javaSavesDir is the default Java launcher's saves folder.

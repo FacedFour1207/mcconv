@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sort"
 
+	"mcconv/internal/archive"
 	"mcconv/internal/sysinfo"
 )
 
@@ -29,6 +30,8 @@ type SpaceJob struct {
 	ToJava   bool   // Bedrock -> Java
 	Generate bool   // -generate (copy next to the source)
 	Upgrade  bool   // -upgrade-old without -generate (copy next to the output)
+	// the output is packed into a .mcworld / .zip next to the folder
+	PackOutput bool
 }
 
 // SpaceError tells which drive is too full.
@@ -70,6 +73,7 @@ func DirSize(dir string) int64 {
 // *SpaceError if a drive has less free space.
 func CheckSpace(j SpaceJob) error {
 	src := DirSize(j.Source)
+	genSrc := j.Source
 	need := map[string]int64{}
 	where := map[string]string{}
 	add := func(path string, n int64) {
@@ -86,10 +90,20 @@ func CheckSpace(j SpaceJob) error {
 	if j.ToJava {
 		out = javaFactor
 	}
+	if archive.IsArchive(j.Source) {
+		// unpacked next to the archive first
+		src, genSrc = archive.Size(j.Source), archive.WorldDir(j.Source)
+		if !archive.Unpacked(j.Source) {
+			add(archive.WorkDir(j.Source), src)
+		}
+	}
 	add(j.Output, int64(float64(src)*out))
+	if j.PackOutput {
+		add(j.Output, int64(float64(src)*out)) // the archive beside the folder
+	}
 	switch {
 	case j.Generate:
-		work := GenerateDir(j.Source)
+		work := GenerateDir(genSrc)
 		if st := ReadGenerateState(work); st == nil || !st.Finished {
 			// a copy left by an earlier run already holds part of it
 			add(work, int64(float64(src)*genFactor)-DirSize(work))

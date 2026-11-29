@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"runtime/pprof"
 	"runtime/trace"
@@ -16,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"mcconv/internal/archive"
 	"mcconv/internal/config"
 	"mcconv/internal/convert"
 	"mcconv/internal/gui"
@@ -78,7 +80,27 @@ func main() {
 		os.Exit(2)
 	}
 	in, out := flag.Arg(0), flag.Arg(1)
-	from, err := convert.Detect(in)
+	// A .mcworld / .zip input is unpacked next to it (after the checks); a
+	// .mcworld / .zip output is written to a folder and packed at the end.
+	arc := ""
+	if archive.IsArchive(in) {
+		arc = in
+	}
+	packOut := ""
+	if e := strings.ToLower(filepath.Ext(out)); e == ".mcworld" || e == ".zip" {
+		if st, err := os.Stat(out); err != nil || !st.IsDir() {
+			packOut, out = out, out+".mcconv-pack"
+		}
+	}
+	var from string
+	var err error
+	if arc != "" {
+		var w archive.World
+		w, err = archive.Find(arc)
+		from = w.Edition
+	} else {
+		from, err = convert.Detect(in)
+	}
 	if err != nil {
 		fatal(err)
 	}
@@ -167,7 +189,7 @@ func main() {
 	}
 	genWork := ""
 	listenCancel(*jsonOut)
-	if update.WorldInUse(in) {
+	if arc == "" && update.WorldInUse(in) {
 		err := fmt.Errorf("the world is open in the game (or a server): close it, then convert")
 		if *jsonOut {
 			jsonFatal(err)
@@ -176,12 +198,12 @@ func main() {
 	}
 	if !*noSpace {
 		old := false
-		if from == "java" {
+		if from == "java" && arc == "" {
 			if w, err := java.Open(in); err == nil {
 				old = w.ReadDataVersion() < translate.MinJavaDataVersion
 			}
 		}
-		job := update.SpaceJob{Source: in, Output: out, ToJava: target == "java", Generate: *generate && from == "java", Upgrade: old && *upgradeOld && !*generate}
+		job := update.SpaceJob{Source: in, Output: out, ToJava: target == "java", Generate: *generate && from == "java", Upgrade: old && *upgradeOld && !*generate, PackOutput: packOut != ""}
 		if err := update.CheckSpace(job); err != nil {
 			err = fmt.Errorf("%w (use -no-space-check to start anyway)", err)
 			if *jsonOut {
@@ -192,6 +214,16 @@ func main() {
 	}
 	if *generate && from != "java" {
 		fatal(fmt.Errorf("-generate works on Java worlds only"))
+	}
+	if arc != "" {
+		unpacked, err := unpackInput(arc, *keepGen, *jsonOut, *quiet)
+		if err != nil {
+			if *jsonOut {
+				jsonFatal(err)
+			}
+			fatal(err)
+		}
+		in = unpacked
 	}
 	if from == "java" {
 		var upErr error
@@ -219,6 +251,9 @@ func main() {
 	}
 	if *jsonOut {
 		runJSON(in, out, from, opts)
+		if err := packOutput(out, packOut, target, true, *quiet); err != nil {
+			jsonFatal(err)
+		}
 		finishGenerated()
 		cleanup()
 		return
@@ -262,6 +297,9 @@ func main() {
 		fmt.Fprint(os.Stderr, "\n")
 	}
 	if err != nil {
+		fatal(err)
+	}
+	if err := packOutput(out, packOut, target, false, *quiet); err != nil {
 		fatal(err)
 	}
 	finishGenerated()
@@ -517,6 +555,57 @@ func stepProgress(jsonOut, quiet bool) func(step string, done, total int64) {
 			}
 		}
 	}
+}
+
+// say prints a log line (a JSON event for the GUI).
+func say(jsonOut bool, format string, args ...any) {
+	if jsonOut {
+		jsonEmit(map[string]any{"t": "log", "m": fmt.Sprintf(format, args...)})
+	} else {
+		fmt.Fprintf(os.Stderr, format+"\n", args...)
+	}
+}
+
+// unpackInput unpacks a .mcworld / .zip input next to it and returns the
+// world folder. The unpacked copy is removed when mcconv ends, unless a
+// generation of it can still be continued.
+func unpackInput(arc string, keepGen, jsonOut, quiet bool) (string, error) {
+	work := archive.WorkDir(arc)
+	cleanups = append(cleanups, func() {
+		if keepGen {
+			return
+		}
+		if st := update.ReadGenerateState(update.GenerateDir(archive.WorldDir(arc))); st != nil && !st.Finished {
+			return // a paused generation continues from it
+		}
+		removeAllRetry(work)
+	})
+	if archive.Unpacked(arc) {
+		say(jsonOut, "using the world unpacked earlier in %s", work)
+		return archive.WorldDir(arc), nil
+	}
+	say(jsonOut, "unpacking %s to %s", filepath.Base(arc), work)
+	progress := stepProgress(jsonOut, quiet)
+	return archive.Unpack(arc, nil, func(done, total int64) { progress("unzip", done, total) })
+}
+
+// packOutput packs the converted folder into the .mcworld / .zip the
+// output named (a Java world inside a folder named like the file).
+func packOutput(dir, dst, target string, jsonOut, quiet bool) error {
+	if dst == "" {
+		return nil
+	}
+	inner := ""
+	if target == "java" {
+		inner = strings.TrimSuffix(filepath.Base(dst), filepath.Ext(dst)) + "/"
+	}
+	say(jsonOut, "packing the world into %s", dst)
+	progress := stepProgress(jsonOut, quiet)
+	if err := archive.Pack(dir, dst, inner, nil, func(done, total int64) { progress("pack", done, total) }); err != nil {
+		return fmt.Errorf("pack %s: %w", dst, err)
+	}
+	removeAllRetry(dir)
+	return nil
 }
 
 // A cancel (a "cancel" line on stdin from the GUI, or Ctrl+C) during a
