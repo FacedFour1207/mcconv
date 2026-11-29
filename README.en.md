@@ -84,7 +84,8 @@ When most chunks of the selected world are unfinished, the conversion settings s
 - The original world is not changed.
 - This takes a long time and loads the PC: part of an Earth map (16,384 chunks) took about 40 seconds with Paper and about 1.5 minutes with the official server (on the PC listed below). It needs 2 to 3 times the world's size in free disk space.
 - Two servers use about twice the memory.
-- When stopped, the copy is kept: on cancel the servers save what they generated first, and converting the same world again continues where it left off (progress is also saved every 5 minutes; after a crash it continues from the last save). If the original world changed, it starts again. Delete the copy with "delete and start over" in the settings, or delete the folder.
+- While converting, a checklist shows the steps (prepare, copy, generate, convert, finish) and marks the finished ones.
+- During generation you can pause or cancel. Pause lets the servers save what they generated and keeps the copy; converting the same world again continues where it left off (progress is also saved every 5 minutes; after a crash it continues from the last save). Cancel stops at once and deletes the partial world and the generated copy. Ctrl+C on the command line pauses. If the original world changed, it starts again. Delete the copy with "delete and start over" in the settings, or delete the folder.
 - Loaded chunks tick for a short while during generation (water flows, leaves may decay).
 - On 4,096 chunks of an Earth map (Earth24k), generating added copper ore (0 to about 330,000), coal ore (about 30,000 to 420,000) and oak logs (188 to about 9,600).
 

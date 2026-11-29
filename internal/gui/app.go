@@ -23,6 +23,7 @@ import (
 
 	"mcconv/internal/config"
 	"mcconv/internal/translate"
+	"mcconv/internal/update"
 )
 
 // App holds the state behind the window.
@@ -39,7 +40,9 @@ type job struct {
 	cmd      *exec.Cmd
 	stdin    io.WriteCloser // "cancel": a generation saves its progress before stopping
 	out      string         // output world ("" for update-data)
+	gen      string         // folder of the generated copy (-generate), else ""
 	canceled bool
+	paused   bool // canceled with Pause: the generated copy is kept
 }
 
 func newApp(emit func(map[string]any)) *App {
@@ -250,7 +253,11 @@ func (a *App) Start(r StartRequest) (string, error) {
 		args = append(args, "-accept-eula")
 	}
 	args = append(args, r.Source, out)
-	return out, a.run(&job{out: out}, args, false)
+	j := &job{out: out}
+	if r.Generate {
+		j.gen = update.GenerateDir(r.Source)
+	}
+	return out, a.run(j, args, false)
 }
 
 // UpdateData runs "mcconv update-data" (refresh tables after a game update).
@@ -318,7 +325,7 @@ func (a *App) run(j *job, args []string, update bool) error {
 		wg.Wait()
 		err := cmd.Wait()
 		a.mu.Lock()
-		canceled := j.canceled
+		canceled, paused := j.canceled, j.paused
 		a.job = nil
 		a.mu.Unlock()
 		ok := err == nil && !canceled
@@ -328,7 +335,10 @@ func (a *App) run(j *job, args []string, update bool) error {
 			// files is stopped with the child process)
 			removeAllRetry(j.out + upgradeSuffix)
 		}
-		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "update": update}
+		if canceled && !paused && j.gen != "" {
+			removeAllRetry(j.gen) // 中止: the generated copy too
+		}
+		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "paused": paused, "update": update}
 		if err != nil && !canceled {
 			ev["m"] = err.Error()
 		}
@@ -340,22 +350,41 @@ func (a *App) run(j *job, args []string, update bool) error {
 	return nil
 }
 
-// Cancel stops the running job.
+// Cancel stops the running job at once and removes everything it made,
+// the generated copy of a generation included.
 func (a *App) Cancel() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.job != nil && a.job.cmd.Process != nil {
-		j := a.job
-		j.canceled = true
-		// a generation stops its servers after saving (the next run continues
-		// cleanly); anything else stops at once. Stopped anyway after a while.
-		if _, err := io.WriteString(j.stdin, "cancel\n"); err != nil {
-			j.cmd.Process.Kill()
-			return
-		}
-		p := j.cmd.Process
-		time.AfterFunc(2*time.Minute, func() { p.Kill() })
+		a.job.canceled = true
+		a.job.paused = false
+		a.job.cmd.Process.Kill() // the servers are stopped with it
 	}
+}
+
+// Pause stops a generation after the servers saved their work; the
+// generated copy is kept, so converting the same world again continues.
+// Other jobs are canceled.
+func (a *App) Pause() {
+	a.mu.Lock()
+	j := a.job
+	a.mu.Unlock()
+	if j == nil || j.cmd.Process == nil {
+		return
+	}
+	if j.gen == "" {
+		a.Cancel()
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	j.canceled, j.paused = true, true
+	if _, err := io.WriteString(j.stdin, "cancel\n"); err != nil {
+		j.cmd.Process.Kill()
+		return
+	}
+	p := j.cmd.Process
+	time.AfterFunc(2*time.Minute, func() { p.Kill() }) // stopped anyway after a while
 }
 
 // shutdown stops a running job when the window closes and waits until its
@@ -367,7 +396,7 @@ func (a *App) shutdown() {
 	if j == nil {
 		return
 	}
-	a.Cancel()
+	a.Pause() // a generation keeps its progress
 	j.cmd.Process.Wait()
 	if j.out != "" {
 		os.RemoveAll(j.out)

@@ -88,6 +88,7 @@ func Run() error {
 	bind("mcDestinations", app.Destinations)
 	bind("mcStart", app.Start)
 	bind("mcCancel", app.Cancel)
+	bind("mcPause", app.Pause)
 	bind("mcUpdateData", app.UpdateData)
 	bind("mcSaveVersions", app.SaveVersions)
 	bind("mcBlockIDs", app.BlockIDs)

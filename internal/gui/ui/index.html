@@ -409,6 +409,20 @@ select.input option:disabled { color: var(--text-3); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.steps { list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; background: var(--surface-2); border-radius: 12px; font-size: 12.5px; }
+.steps li { display: flex; align-items: center; gap: 9px; color: var(--text-3); }
+.steps li .mk { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; flex: none; box-sizing: border-box; }
+.steps li .mk .icon { width: 12px; height: 12px; stroke-width: 3; }
+.steps li.done { color: var(--text-2); }
+.steps li.done .mk { background: var(--accent); border-color: var(--accent); color: #fff; }
+.steps li.run { color: var(--text); font-weight: 600; }
+.steps li.run .mk { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+.steps li.fail { color: var(--danger); font-weight: 600; }
+.steps li.fail .mk { background: var(--danger); border-color: var(--danger); color: #fff; }
+.steps li.stop .mk { border-color: var(--text-3); }
+.steps li .lb small { display: block; font-weight: 400; color: var(--text-3); }
+.steps li .t { margin-left: auto; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 .brand p { white-space: nowrap; }
 @media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr) 350px; } }
@@ -460,6 +474,7 @@ main .panel { animation: rise .25s ease both; }
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -832,7 +847,7 @@ function renderSide() {
   $('#picker').classList.toggle('disabled-overlay', S.view === 'running');
   $('#btn-back').hidden = S.view === 'running';
   if (S.view === 'running') return renderRunning(true);
-  if (S.view === 'done' || S.view === 'error' || S.view === 'canceled') return renderResult();
+  if (S.view === 'done' || S.view === 'error' || S.view === 'canceled' || S.view === 'paused') return renderResult();
   $('#side-title').textContent = '変換の設定';
   $('#side-sub').textContent = S.sel ? `${ED[S.sel.edition]} → ${ED[S.sel.edition === 'java' ? 'bedrock' : 'java']}` : 'ワールドを選ぶと設定できます';
   if (!S.sel) {
@@ -1161,7 +1176,7 @@ async function start() {
   };
   try {
     const out = await mcStart(req);
-    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: '準備しています…', log: [], stats: null, err: '', step: null };
+    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: '準備しています…', log: [], stats: null, err: '', step: null, si: 0, stepT: [performance.now()], stepNote: {} };
     S.view = 'running';
     renderSide();
   } catch (e) { toast(errText(e), true); }
@@ -1181,6 +1196,7 @@ function renderRunning(full) {
     $('#side-sub').textContent = `${ED[j.from.edition]} → ${ED[j.req.target]}`;
     side.innerHTML = `<div class="prog">
       ${flowHTML()}
+      <div id="steps"></div>
       <div class="ring-wrap">
         <svg class="ring" id="ring" viewBox="0 0 190 190"><circle class="bgc" cx="95" cy="95" r="82"/><circle class="fgc" id="ring-fg" cx="95" cy="95" r="82" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
         <div class="ring-center"><div><div class="pct" id="pct">0%</div><div class="cap" id="cap">チャンク</div></div></div>
@@ -1193,9 +1209,18 @@ function renderRunning(full) {
         <div class="stat"><div class="k">残り時間 (目安)</div><div class="v" id="st-eta">—</div></div>
       </div>
       <div class="log" id="log"></div>
-      <button class="btn danger" id="btn-cancel">${icon('stop')}変換を中止</button>
+      ${j.req.generate ? `<div class="btnrow"><button class="btn" id="btn-pause">${icon('pause')}一時停止</button>
+        <button class="btn danger" id="btn-cancel">${icon('stop')}中止</button></div>
+        <div class="hint">一時停止: 生成した分を保存して止めます。次に同じワールドを変換すると、続きから始めます。<br>中止: すぐ止めて、作りかけのワールドと生成したコピーを消します。</div>`
+      : `<button class="btn danger" id="btn-cancel">${icon('stop')}変換を中止</button>`}
     </div>`;
-    $('#btn-cancel').onclick = async () => { $('#btn-cancel').disabled = true; $('#btn-cancel').lastChild.textContent = '中止しています…'; await mcCancel(); };
+    const stopping = (b, text) => { side.querySelectorAll('#btn-pause, #btn-cancel').forEach(x => x.disabled = true); b.lastChild.textContent = text; };
+    $('#btn-cancel').onclick = async e => {
+      if (j.req.generate && !confirm('中止すると、作りかけのワールドと、生成したコピー (前回の続きも含む) を消します。よろしいですか?\n続きから始めたいときは「一時停止」を使ってください。')) return;
+      stopping(e.currentTarget, '中止しています…'); await mcCancel();
+    };
+    const bp = $('#btn-pause');
+    if (bp) bp.onclick = async e => { stopping(e.currentTarget, '保存して止めています…'); j.phase = '生成した分を保存しています…'; await mcPause(); };
     $('#log').innerHTML = j.log.map(logLine).join('');
   }
   const ring = $('#ring'), fg = $('#ring-fg');
@@ -1205,11 +1230,39 @@ function renderRunning(full) {
   $('#cap').textContent = st ? stepCap(st) : pct == null ? 'チャンク' : `${fmtN(j.done)} / ${fmtN(j.total)}`;
   $('#pct').style.fontSize = pct == null && j.done >= 1e6 ? '30px' : '';
   $('#phase').textContent = j.phase;
+  $('#steps').innerHTML = stepsHTML(j);
   $('#st-done').textContent = fmtN(gen ? st.d : j.done);
   $('#st-done').previousElementSibling.textContent = gen ? '生成したチャンク' : '変換済みチャンク';
   $('#st-rate').innerHTML = rate ? `${fmtN(Math.round(rate))} <small>チャンク/秒</small>` : '— <small>チャンク/秒</small>';
   $('#st-el').textContent = fmtDur(elapsed);
   $('#st-eta').textContent = pct == null || isNaN(eta) ? '—' : fmtDur(eta);
+}
+/* ---------- the steps of a job (shown as a checklist) ---------- */
+const STEP_LIST = [
+  ['prep', 'サーバーと Java の準備', r => r.upgradeOld || r.generate],
+  ['copy', 'ワールドのコピー', r => r.upgradeOld || r.generate],
+  ['upgrade', '古い形式を新しい形式に直す', r => r.upgradeOld],
+  ['generate', 'チャンクの生成', r => r.generate],
+  ['convert', 'チャンクの変換', () => true],
+  ['finish', '仕上げ', () => true],
+];
+function jobSteps(j) { return STEP_LIST.filter(s => s[2](j.req)); }
+// key becomes the running step; the steps before it are done
+function reach(j, key) {
+  const i = jobSteps(j).findIndex(s => s[0] === key);
+  if (i > j.si) { j.si = i; (j.stepT = j.stepT || [])[i] = performance.now(); }
+}
+// final: '' (running), 'done', 'fail' or 'stop'
+function stepsHTML(j, final = '') {
+  const steps = jobSteps(j), T = j.stepT || [], end = j.end || performance.now();
+  return `<ol class="steps">${steps.map(([k, l], i) => {
+    let st = final === 'done' || i < j.si ? 'done' : i === j.si ? (final === 'fail' ? 'fail' : final === 'stop' ? 'stop' : 'run') : 'todo';
+    const t0 = T[i], t1 = i + 1 < steps.length && T[i + 1] ? T[i + 1] : (st !== 'todo' ? end : null);
+    const t = t0 && t1 && st !== 'todo' ? fmtDur((t1 - t0) / 1000) : '';
+    const note = (j.stepNote || {})[k];
+    return `<li class="${st}"><span class="mk">${st === 'done' ? icon('check') : st === 'fail' ? icon('x') : ''}</span>
+      <span class="lb">${l}${note ? `<small>${esc(note)}</small>` : ''}</span><span class="t">${t}</span></li>`;
+  }).join('')}</ol>`;
 }
 const STEPS = { server: 'サーバーをダウンロードしています…', java: '公式の Java をダウンロードしています…', copy: 'ワールドをコピーしています…', upgrade: '古い形式のワールドを新しい形式に直しています…', generate: 'サーバーでチャンクを生成しています…' };
 function stepCap(st) {
@@ -1240,6 +1293,7 @@ function renderResult() {
         <div class="stat"><div class="k">平均速度</div><div class="v">${secs > 0 ? fmtN(Math.round((st.chunks + st.skipped) / secs)) : '—'} <small>チャンク/秒</small></div></div>
         <div class="stat"><div class="k">ブロックエンティティ</div><div class="v">${fmtN(st.blockEntities)}</div></div>
       </div>
+      ${stepsHTML(j, 'done')}
       ${replacedHTML(j, st)}
       ${st.failed ? `<div class="errbox">${fmtN(st.failed)} 個のチャンクは変換できませんでした (ログを確認してください)。</div>` : ''}
       <div class="path">${esc(j.out)}</div>
@@ -1249,18 +1303,23 @@ function renderResult() {
     </div>`;
     $('#btn-open').onclick = () => mcOpen(j.out);
   } else {
-    const canceled = S.view === 'canceled';
-    $('#side-title').textContent = canceled ? '中止しました' : 'エラー';
-    $('#side-sub').textContent = canceled ? '作りかけのワールドは削除しました' : '変換できませんでした';
+    const canceled = S.view === 'canceled', paused = S.view === 'paused';
+    const gen = !!j.req.generate;
+    $('#side-title').textContent = paused ? '一時停止しました' : canceled ? '中止しました' : 'エラー';
+    $('#side-sub').textContent = paused ? '続きから始められます' : canceled ? '作りかけのものは削除しました' : '変換できませんでした';
+    const msg = paused ? '生成した分は保存してあります。同じワールドをもう一度変換すると、続きから始めます。<br>作りかけの変換先のワールドは削除しました。'
+      : canceled ? (gen ? '作りかけのワールドと、生成したコピーを削除しました。' : '途中まで作成したワールドは削除しました。')
+      : '途中まで作成したワールドは削除しました。' + (gen ? '<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。' : '');
     side.innerHTML = `<div class="prog">
-      <div class="result"><div class="big-icon ${canceled ? 'cancel' : 'err'}">${icon(canceled ? 'stop' : 'x')}</div>
-        <h3>${canceled ? '変換を中止しました' : '変換に失敗しました'}</h3>
-        <p>途中まで作成したワールドは削除しました。${j.req.generate ? '<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。' : ''}</p>
-        ${!canceled && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
+      <div class="result"><div class="big-icon ${canceled || paused ? 'cancel' : 'err'}">${icon(paused ? 'pause' : canceled ? 'stop' : 'x')}</div>
+        <h3>${paused ? '一時停止しました' : canceled ? '変換を中止しました' : '変換に失敗しました'}</h3>
+        <p>${msg}</p>
+        ${!canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
+      ${stepsHTML(j, canceled || paused ? 'stop' : 'fail')}
       <div class="log">${j.log.map(logLine).join('')}</div>
       <button class="btn primary big" id="btn-retry">${icon('refresh')}設定に戻る</button>
     </div>`;
-    $('#btn-retry').onclick = () => { S.view = 'setup'; renderSide(); };
+    $('#btn-retry').onclick = () => { S.view = 'setup'; renderSide(); if (S.sel && S.sel.edition === 'java') loadGenInfo(S.sel); };
   }
   const again = $('#btn-again');
   if (again) again.onclick = () => { S.view = 'setup'; S.sel = null; setPage('pick'); renderGrid(); renderSide(); };
@@ -1279,13 +1338,19 @@ window.__mc = ev => {
       j.log.push(ev.m);
       { const m = /\]\s*(open|convert|finish)/.exec(ev.m);
         if (/open .*region files|open database/.test(ev.m)) j.phase = 'チャンクを変換しています…';
-        else if (/convert \d+ chunks/.test(ev.m)) j.phase = '仕上げています…';
+        else if (/convert \d+ chunks/.test(ev.m)) { j.phase = '仕上げています…'; reach(j, 'finish'); }
         else if (/^target:/.test(ev.m) && j.done === 0) j.phase = 'ワールドを読み込んでいます…';
         else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = '公式サーバーを終了しています…'; }
-        else if (/^generating \d+ tiles/.test(ev.m)) { j.step = { s: 'generate', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
+        else if (/^generating \d+ tiles/.test(ev.m)) { reach(j, 'generate'); j.step = { s: 'generate', d: 0, n: 0 }; j.phase = 'サーバーを起動しています…'; }
         else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = 'ワールドを読み込んでいます…'; }
-        else if (/^continuing the generation/.test(ev.m)) j.phase = '前回の続きから生成します…';
-        else if (/^upgrading the world/.test(ev.m)) { j.step = { s: 'upgrade', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
+        else if (/^continuing the generation/.test(ev.m)) {
+          j.phase = '前回の続きから生成します…';
+          const m = /\((\d+) of (\d+) tiles done\)/.exec(ev.m);
+          j.stepNote.copy = '前回のコピーを使います';
+          if (m) j.stepNote.generate = `前回の続きから (${fmtN(+m[1])} / ${fmtN(+m[2])} 区画は済み)`;
+          reach(j, 'generate'); }
+        else if (/^using the copy generated earlier/.test(ev.m)) { j.stepNote.generate = '前回生成したものを使います'; reach(j, 'convert'); }
+        else if (/^upgrading the world/.test(ev.m)) { reach(j, 'upgrade'); j.step = { s: 'upgrade', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
         else if (/^this world was saved by an old/.test(ev.m)) j.phase = '古い形式のワールドを直す準備をしています…'; }
       { const el = $('#log'); if (el) { el.insertAdjacentHTML('beforeend', logLine(ev.m)); el.scrollTop = el.scrollHeight; } }
       break;
@@ -1295,10 +1360,11 @@ window.__mc = ev => {
         const a = j.samples[0], b = j.samples[j.samples.length - 1];
         if (b[0] - a[0] > 300) j.rate = (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
         j.done = ev.d; j.total = ev.n;
-        j.step = null;
+        j.step = null; reach(j, 'convert');
         if (j.done > 0 && /準備|読み込|公式サーバー/.test(j.phase)) j.phase = 'チャンクを変換しています…'; }
       break;
     case 'step': if (!j) break;
+      reach(j, { server: 'prep', java: 'prep', copy: 'copy', upgrade: 'upgrade', generate: 'generate' }[ev.s] || 'prep');
       if (ev.s === 'generate') { // speed over the last minute (the server works in bursts)
         const now = performance.now(), g = j.gsamples || (j.gsamples = []);
         g.push([now, ev.d]); while (g.length > 2 && now - g[0][0] > 60000) g.shift();
@@ -1311,7 +1377,8 @@ window.__mc = ev => {
     case 'exit':
       if (ev.update) { updateFinished(ev); break; }
       if (!j) break;
-      S.view = ev.ok ? 'done' : ev.canceled ? 'canceled' : 'error';
+      j.end = j.end || performance.now();
+      S.view = ev.ok ? 'done' : ev.paused ? 'paused' : ev.canceled ? 'canceled' : 'error';
       if (!ev.ok && !ev.canceled && !j.err) j.err = ev.m || '不明なエラー';
       renderSide();
       if (ev.ok) { toast('変換が完了しました'); loadWorlds(); }
