@@ -470,10 +470,8 @@ select.input option:disabled { color: var(--text-3); }
 .steps li.done { color: var(--text-2); }
 .steps li.done .mk { background: var(--accent); border-color: var(--accent); color: #fff; }
 .steps li.run { color: var(--text); font-weight: 600; }
-.steps li.run .mk { border-color: var(--accent); }
-.steps li.run .mk::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.steps li.run .mk { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; will-change: transform; }
 .steps li.stop .mk::after { content: ''; width: 6px; height: 6px; border-radius: 2px; background: var(--text-3); }
-@keyframes pulse { 0%, 100% { transform: scale(.55); opacity: .45; } 50% { transform: scale(1); opacity: 1; } }
 .steps li.fail { color: var(--danger); font-weight: 600; }
 .steps li.fail .mk { background: var(--danger); border-color: var(--danger); color: #fff; }
 .steps li.stop .mk { border-color: var(--text-3); }
@@ -1439,7 +1437,7 @@ function renderRunning(full) {
     $('#pct').textContent = t('停止中', 'Paused'); $('#pct').style.fontSize = '30px';
     $('#cap').textContent = st ? stepCap(st) : '';
     $('#phase').textContent = j.phase;
-    $('#steps').innerHTML = stepsHTML(j);
+    renderSteps(j);
     $('#st-el').textContent = fmtDur(elapsed);
     $('#st-eta').textContent = '—';
     $('#st-rate').innerHTML = `— <small>${t('チャンク/秒', 'chunks/s')}</small>`;
@@ -1451,7 +1449,7 @@ function renderRunning(full) {
   $('#cap').textContent = st ? stepCap(st) : pct == null ? t('チャンク', 'chunks') : `${fmtN(j.done)} / ${fmtN(j.total)}`;
   $('#pct').style.fontSize = pct == null && j.done >= 1e6 ? '30px' : '';
   $('#phase').textContent = j.phase;
-  $('#steps').innerHTML = stepsHTML(j);
+  renderSteps(j);
   $('#st-done').textContent = fmtN(gen ? st.d : j.done);
   $('#st-done').previousElementSibling.textContent = gen ? t('生成したチャンク', 'Generated chunks') : t('変換済みチャンク', 'Converted chunks');
   $('#st-rate').innerHTML = `${rate ? fmtN(Math.round(rate)) : '—'} <small>${t('チャンク/秒', 'chunks/s')}</small>`;
@@ -1482,6 +1480,23 @@ function reach(j, key) {
   if (i < 0 || j.stopping) return;
   keys.slice(0, i).forEach(k => stepDone(j, k));
   stepStart(j, key);
+}
+// renderSteps updates the list of the running page without rebuilding it
+// when only the times changed (a rebuilt ring would restart its turn).
+function renderSteps(j) {
+  const el = $('#steps');
+  if (!el) return;
+  const html = stepsHTML(j);
+  const shape = html.replace(/<span class="t">[^<]*<\/span>/g, '');
+  if (el.dataset.shape !== shape) {
+    el.innerHTML = html;
+    el.dataset.shape = shape;
+    // keep the turn going from where the clock is
+    el.querySelectorAll('li.run .mk').forEach(m => { m.style.animationDelay = `-${(performance.now() % 900) / 1000}s`; });
+    return;
+  }
+  const times = [...html.matchAll(/<span class="t">([^<]*)<\/span>/g)].map(m => m[1]);
+  el.querySelectorAll('li .t').forEach((t, i) => { if (t.textContent !== times[i]) t.textContent = times[i]; });
 }
 // final: '' (running), 'done', 'fail' or 'stop'
 function stepsHTML(j, final = '') {
