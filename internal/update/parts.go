@@ -21,7 +21,7 @@ import (
 // only the region files it owns, so there is no seam.
 
 // AutoTwoColumns is the width (region columns of the source) from which
-// Servers = 0 uses two servers.
+// Servers = 0 uses two servers (when the PC has the memory and CPU for them).
 const AutoTwoColumns = 8
 
 // errQuit: a server stopped (saving its progress) because the other failed
@@ -59,7 +59,7 @@ func partsFor(tiles []genTile, servers int) (int, int) {
 	}
 	if servers == 0 {
 		servers = 1
-		if len(cols) >= AutoTwoColumns {
+		if len(cols) >= AutoTwoColumns && twoServersFit() {
 			servers = 2
 		}
 	}

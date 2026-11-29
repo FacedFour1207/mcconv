@@ -1,8 +1,11 @@
 package update
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,6 +153,12 @@ func TestPartsForAndSplitMerge(t *testing.T) {
 	if n, _ := partsFor(tiles, 1); n != 1 {
 		t.Errorf("servers 1: %d", n)
 	}
+	defer func(f func() int) { totalMemoryMB = f }(totalMemoryMB)
+	totalMemoryMB = func() int { return 8 * 1024 }
+	if n, _ := partsFor(tiles, 0); n != 1 {
+		t.Errorf("auto with 8 GB of memory: %d servers", n)
+	}
+	totalMemoryMB = func() int { return 32 * 1024 }
 	n, split := partsFor(tiles, 0)
 	if n != 2 || split != 0 {
 		t.Errorf("auto: %d servers, split %d", n, split)
@@ -214,4 +223,86 @@ func TestPartsForAndSplitMerge(t *testing.T) {
 	if has(filepath.Join(work, "part1")) || has(filepath.Join(work, "part2")) || st.Merge != 2 {
 		t.Errorf("parts left, merge %d", st.Merge)
 	}
+}
+
+func TestCheckSpace(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	os.MkdirAll(src, 0o755)
+	if err := os.WriteFile(filepath.Join(src, "level.dat"), make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a tiny world fits
+	if err := CheckSpace(SpaceJob{Source: src, Output: filepath.Join(dir, "out"), Generate: true}); err != nil {
+		t.Fatal(err)
+	}
+	// a drive with 1 MB free is too small for a 4 KB world plus the margin
+	defer func(f func(string) (int64, bool)) { freeBytes = f }(freeBytes)
+	freeBytes = func(string) (int64, bool) { return 1 << 20, true }
+	err := CheckSpace(SpaceJob{Source: src, Output: filepath.Join(dir, "out"), Generate: true})
+	var se *SpaceError
+	if !errors.As(err, &se) || se.Free != 1<<20 || se.Need < 512<<20 {
+		t.Errorf("full drive: %v", err)
+	}
+	if s := FormatBytes(3 << 30); s != "3.0 GB" {
+		t.Errorf("FormatBytes: %s", s)
+	}
+	e := &SpaceError{Drive: "C:", Need: 5 << 30, Free: 1 << 30}
+	if !strings.Contains(e.Error(), "5.0 GB") || !strings.Contains(e.Error(), "C:") {
+		t.Errorf("message: %s", e)
+	}
+}
+
+func TestCopyTreeResume(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
+	for i := 0; i < 20; i++ {
+		p := filepath.Join(src, "region", fmt.Sprintf("r.%d.0.mca", i))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		b := make([]byte, 1000+i*37)
+		for k := range b {
+			b[k] = byte(i + k)
+		}
+		os.WriteFile(p, b, 0o644)
+	}
+	os.WriteFile(filepath.Join(src, "level.dat"), []byte("level"), 0o644)
+	os.WriteFile(filepath.Join(src, "session.lock"), []byte("lock"), 0o644)
+
+	// stopped after a few files
+	cancel := make(chan struct{})
+	n := 0
+	err := copyTree(src, dst, false, cancel, func(done, total int64) {
+		if n++; n == 5 {
+			close(cancel)
+		}
+	})
+	if !errors.Is(err, ErrGenerateCanceled) {
+		t.Fatalf("canceled copy: %v", err)
+	}
+	// a file the stopped run had only begun to write
+	part := filepath.Join(dst, "region", "r.19.0.mca")
+	os.MkdirAll(filepath.Dir(part), 0o755)
+	os.WriteFile(part, []byte("half"), 0o644)
+
+	if err := copyTree(src, dst, true, nil, func(int64, int64) {}); err != nil {
+		t.Fatal(err)
+	}
+	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		got, gerr := os.ReadFile(filepath.Join(dst, rel))
+		if d.Name() == "session.lock" {
+			if gerr == nil {
+				t.Error("session.lock was copied")
+			}
+			return nil
+		}
+		want, _ := os.ReadFile(p)
+		if gerr != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s differs after the resumed copy", rel)
+		}
+		return nil
+	})
 }

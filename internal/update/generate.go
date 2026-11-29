@@ -73,6 +73,10 @@ type GenerateState struct {
 	Chunks   int64    `json:"chunks"`   // chunks of all tiles
 	DoneCh   int64    `json:"doneChunks"`
 	Finished bool     `json:"finished"`
+	// Stage is "copy" while the world is being copied (a stopped copy is
+	// continued), "prepare" while it is upgraded or split (started again if
+	// stopped), "" once generation can start.
+	Stage string `json:"stage,omitempty"`
 	// two servers: the world is split at region column Split (part 0 owns
 	// the columns west of it); Merge is the merge step reached (see mergeParts)
 	Parts     int  `json:"parts,omitempty"`
@@ -317,8 +321,12 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 	}
 	world := filepath.Join(o.WorkDir, "world")
 	st := ReadGenerateState(o.WorkDir)
-	if st != nil && (!st.Matches(src, o.Dimensions, o.Version) || (o.Upgrade && !st.Upgraded)) {
+	if st != nil && (!st.Matches(src, o.Dimensions, o.Version) || (o.Upgrade && !st.Upgraded && st.Stage != "copy")) {
 		o.logf("the generated copy in %s belongs to another or a changed world: starting again", o.WorkDir)
+		st = nil
+	}
+	if st != nil && st.Stage == "prepare" {
+		o.logf("the copy in %s was stopped while it was prepared: starting again", o.WorkDir)
 		st = nil
 	}
 	if st != nil && st.Finished {
@@ -329,17 +337,34 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 	o.serialize()
 	wantPaper := o.Server != "official" && (st == nil || !st.Generated)
 	prep := startPrepare(&o.UpgradeOptions, wantPaper)
-	if st == nil {
-		if err := removeAllRetry(o.WorkDir); err != nil {
-			return "", nil, fmt.Errorf("remove the old copy: %w", err)
+	if st == nil || st.Stage == "copy" {
+		resume := st != nil
+		if !resume {
+			if err := removeAllRetry(o.WorkDir); err != nil {
+				return "", nil, fmt.Errorf("remove the old copy: %w", err)
+			}
+			if err := os.MkdirAll(o.WorkDir, 0o755); err != nil {
+				return "", nil, err
+			}
+			abs, _ := filepath.Abs(src)
+			st = &GenerateState{Source: abs, Stamp: sourceStamp(src, o.Dimensions), Version: o.Version, Parts: 1, Stage: "copy"}
+			if err := st.save(o.WorkDir); err != nil {
+				return "", nil, err
+			}
+			o.logf("copying the world to %s", world)
+		} else {
+			o.logf("continuing the copy of the world to %s", world)
 		}
-		if err := os.MkdirAll(o.WorkDir, 0o755); err != nil {
-			return "", nil, err
-		}
-		abs, _ := filepath.Abs(src)
-		o.logf("copying the world to %s", world)
-		if err := copyWorld(src, world, func(done, total int64) { o.progress("copy", done, total) }); err != nil {
+		// a pause stops the copy between files; the next run continues it
+		if err := copyTree(src, world, resume, o.Cancel, func(done, total int64) { o.progress("copy", done, total) }); err != nil {
+			if errors.Is(err, ErrGenerateCanceled) {
+				return "", nil, err
+			}
 			return "", nil, fmt.Errorf("copy the world: %w", err)
+		}
+		st.Stage = "prepare"
+		if err := st.save(o.WorkDir); err != nil {
+			return "", nil, err
 		}
 		removeForced(world)
 		if o.Upgrade {
@@ -350,7 +375,7 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 				return "", nil, err
 			}
 		}
-		st = &GenerateState{Source: abs, Stamp: sourceStamp(src, o.Dimensions), Version: o.Version, Upgraded: o.Upgrade, Parts: 1}
+		st.Upgraded = o.Upgrade
 		if n, split := partsFor(tiles, o.Servers); n == 2 {
 			o.logf("splitting the world for 2 servers at region column %d", split)
 			if err := splitWorld(o.WorkDir, split); err != nil {
@@ -358,6 +383,7 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 			}
 			st.Parts, st.Split = 2, split
 		}
+		st.Stage = ""
 	} else {
 		if st.Parts == 0 {
 			st.Parts = 1

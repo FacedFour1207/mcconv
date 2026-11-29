@@ -280,6 +280,14 @@ func fileExists(p string) bool {
 
 // copyWorld copies a world folder (without session.lock).
 func copyWorld(src, dst string, progress func(done, total int64)) error {
+	return copyTree(src, dst, false, nil, progress)
+}
+
+// copyTree copies a world folder (without session.lock). Each copied file
+// gets the time of its source, so with resume files already copied by an
+// earlier, stopped run (same size and time) are kept. It stops between files
+// with ErrGenerateCanceled when cancel is closed.
+func copyTree(src, dst string, resume bool, cancel <-chan struct{}, progress func(done, total int64)) error {
 	var total int64
 	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() && d.Name() != "session.lock" {
@@ -290,10 +298,21 @@ func copyWorld(src, dst string, progress func(done, total int64)) error {
 		return nil
 	})
 	var done int64
-	defer func() { progress(total, total) }() // the last call may be throttled away
+	canceled := false
+	defer func() {
+		if !canceled {
+			progress(total, total) // the last call may be throttled away
+		}
+	}()
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		select {
+		case <-cancel:
+			canceled = true
+			return ErrGenerateCanceled
+		default:
 		}
 		rel, _ := filepath.Rel(src, p)
 		out := filepath.Join(dst, rel)
@@ -302,6 +321,17 @@ func copyWorld(src, dst string, progress func(done, total int64)) error {
 		}
 		if d.Name() == "session.lock" || !d.Type().IsRegular() {
 			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if resume {
+			if o, err := os.Stat(out); err == nil && o.Size() == fi.Size() && o.ModTime().Equal(fi.ModTime()) {
+				done += fi.Size()
+				progress(done, total)
+				return nil
+			}
 		}
 		in, err := os.Open(p)
 		if err != nil {
@@ -315,6 +345,9 @@ func copyWorld(src, dst string, progress func(done, total int64)) error {
 		n, err := io.Copy(f, in)
 		if cerr := f.Close(); err == nil {
 			err = cerr
+		}
+		if err == nil {
+			err = os.Chtimes(out, fi.ModTime(), fi.ModTime())
 		}
 		done += n
 		progress(done, total)

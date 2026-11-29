@@ -252,7 +252,17 @@ func (a *App) Start(r StartRequest) (string, error) {
 		}
 		args = append(args, "-accept-eula")
 	}
-	args = append(args, r.Source, out)
+	// enough free space? (checked here so the page can say so at once)
+	if err := update.CheckSpace(update.SpaceJob{Source: r.Source, Output: out, ToJava: r.Target == "java",
+		Generate: r.Generate, Upgrade: r.UpgradeOld && !r.Generate}); err != nil {
+		var se *update.SpaceError
+		if errors.As(err, &se) {
+			return "", fmt.Errorf(tr("%s の空き容量が足りません (約 %s 必要、空きは %s)", "Not enough free space on %s (about %s needed, %s free)"),
+				se.Drive, update.FormatBytes(se.Need), update.FormatBytes(se.Free))
+		}
+		return "", err
+	}
+	args = append(args, "-no-space-check", r.Source, out)
 	j := &job{out: out}
 	if r.Generate {
 		j.gen = update.GenerateDir(r.Source)

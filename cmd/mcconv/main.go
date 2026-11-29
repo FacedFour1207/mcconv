@@ -62,6 +62,7 @@ func main() {
 		genServer  = flag.String("generate-server", "paper", "server for -generate: paper (faster; the official server is used when Paper is not available) or official")
 		genServers = flag.Int("generate-servers", 0, "servers that generate at the same time for -generate: 1 or 2 (about twice as fast; the world is split in two with an overlap, so there is no seam). 0 = 2 for worlds at least 8 region files wide")
 		keepGen    = flag.Bool("keep-generated", false, "keep the generated Java copy (next to the input: <input>.mcconv-generate) after converting (-generate)")
+		noSpace    = flag.Bool("no-space-check", false, "do not check the free disk space before starting")
 		replace    = flag.String("replace", "", "replace blocks: from=to,from=to (source edition id = target edition id, e.g. barrier=invisible_bedrock; add-on / mod ids may have states: stone=addon:custom_block[stage=1])")
 	)
 	flag.Usage = func() {
@@ -166,6 +167,22 @@ func main() {
 	}
 	genWork := ""
 	listenCancel(*jsonOut)
+	if !*noSpace {
+		old := false
+		if from == "java" {
+			if w, err := java.Open(in); err == nil {
+				old = w.ReadDataVersion() < translate.MinJavaDataVersion
+			}
+		}
+		job := update.SpaceJob{Source: in, Output: out, ToJava: target == "java", Generate: *generate && from == "java", Upgrade: old && *upgradeOld && !*generate}
+		if err := update.CheckSpace(job); err != nil {
+			err = fmt.Errorf("%w (use -no-space-check to start anyway)", err)
+			if *jsonOut {
+				jsonFatal(err)
+			}
+			fatal(err)
+		}
+	}
 	if *generate && from != "java" {
 		fatal(fmt.Errorf("-generate works on Java worlds only"))
 	}

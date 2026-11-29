@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"mcconv/internal/sysinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,19 +152,7 @@ func setDarkTitleBar(hwnd uintptr, dark bool) {
 }
 
 // totalMemoryMB returns the installed RAM.
-func totalMemoryMB() int {
-	type memStatus struct {
-		Length, MemoryLoad                     uint32
-		TotalPhys, AvailPhys, TotalPageFile    uint64
-		AvailPageFile, TotalVirtual, AvailVirt uint64
-		AvailExtendedVirtual                   uint64
-	}
-	m := memStatus{Length: uint32(unsafe.Sizeof(memStatus{}))}
-	if r, _, _ := procGlobalMemStatus.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
-		return 0
-	}
-	return int(m.TotalPhys >> 20)
-}
+func totalMemoryMB() int { return sysinfo.TotalMemoryMB() }
 
 // setWindowIcon uses the executable's icon resource (#1) for the window.
 func setWindowIcon(hwnd uintptr) {

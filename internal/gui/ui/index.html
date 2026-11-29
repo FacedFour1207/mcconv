@@ -572,7 +572,6 @@ main .panel { animation: rise .25s ease both; }
         <div class="step">1</div>
         <div>
           <h2 data-en="Choose a world to convert">変換するワールドを選ぶ</h2>
-          <div class="sub" data-en="Click a world to set up the conversion on the next page">ワールドをクリックすると、次の画面で変換の設定をします</div>
         </div>
         <div class="spacer"></div>
         <button class="btn ghost" id="btn-reload" title="再読み込み" data-en-title="Reload"><svg class="icon"><use href="#i-refresh"/></svg></button>
@@ -936,13 +935,12 @@ function genHTML(w) {
     <label class="switch"><input type="checkbox" id="f-gen" ${on ? 'checked' : ''}><span class="track"></span>
       <span class="txt">${t('Java版 のサーバーで生成を終わらせてから変換', 'Finish generating with a Java server first')}${rec ? t(' (おすすめ)', ' (recommended)') : ''}<small>${t('洞窟・鉱石・木などを、ゲームと同じ仕組みで作ります', 'Caves, ores, trees and so on are made by the game itself')}</small></span></label>
     ${on ? `<ul>
-      <li>${t('とても時間がかかり、PC に負荷がかかります。目安は 1 万チャンクで 30 秒ほどです (サーバー 1 台のとき。PC によって変わります)。', 'This takes long and loads the PC: about 30 seconds per 10,000 chunks with one server (depends on the PC).')}</li>
-      <li>${t(`ワールドのコピーを、ワールドの隣 (<code>${esc(w.folder)}.mcconv-generate</code>) に作ります。ワールドの 2〜3 倍の空き容量が必要です。元のワールドは変更しません。`, `A copy is made next to the world (<code>${esc(w.folder)}.mcconv-generate</code>). It needs 2 to 3 times the world's size in free space. The original world is not changed.`)}</li>
-      <li>${t('一時停止すると、次に同じワールドを変換したときに続きから始めます。変換が終わると、コピーは消します。', 'After a pause, converting the same world again continues where it stopped. The copy is deleted when the conversion ends.')}</li>
+      <li>${t('時間がかかり、端末に負荷がかかります。', 'This takes time and loads the device.')}</li>
+      <li>${t('元のワールドは変更しません。', 'The original world is not changed.')}</li>
     </ul>` : ''}
     ${on ? `<div class="field"><span class="label">${t('同時に動かすサーバー', 'Servers at the same time')}</span>
       <div class="seg full" id="f-gensrv">${[[0, t('自動', 'Auto')], [1, t('1 台', '1')], [2, t('2 台', '2')]].map(([v, l]) => `<button data-v="${v}" class="${(S.genServers || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="hint">${t('2 台にすると約 2 倍速くなりますが、メモリを約 2 倍使います。自動のときは、大きなワールドだけ 2 台にします。前回の続きから始めるときは、前回と同じ台数で続けます。', 'Two servers are about twice as fast but use about twice the memory. Auto uses two for large worlds only. A continued run keeps the number it started with.')}</div></div>` : ''}
+      <div class="hint">${t('2 台にすると速くなりますが、メモリも多く使います。', 'Two servers are faster but use more memory.')}</div></div>` : ''}
     ${kept}
     ${on && !isOld(w) ? eulaHTML() : ''}
   </div>`;
@@ -1007,13 +1005,13 @@ function renderSide() {
             <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}" aria-label="${t('使う CPU スレッド', 'CPU threads')}">
             <span class="numbox"><input type="number" class="input" id="f-workersn" min="1" max="${S.maxWorkers}" step="1" value="${S.workers}" aria-label="${t('使う CPU スレッド', 'CPU threads')}">${t('スレッド', 'threads')}</span>
           </div>
-          <div class="hint">${t('減らすと、変換中も PC を使いやすくなります。', 'Fewer threads keep the PC responsive while converting.')}</div></div>
+          </div>
         <div class="field"><span class="label">${t('メモリの上限', 'Memory limit')}: <b id="mem-val">${memLabel()}</b></span>
           <div class="memrow">
             <input type="range" id="f-memr" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="${t('メモリの上限 (GB、0 で制限なし)', 'Memory limit (GB, 0 = no limit)')}">
             <span class="numbox"><input type="number" class="input" id="f-memn" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="${t('メモリの上限 (GB、0 で制限なし)', 'Memory limit (GB, 0 = no limit)')}">GB</span>
           </div>
-          <div class="hint">${t('0 で制限なし (自動)。少なくすると変換は少し遅くなります。', '0 = no limit (auto). A lower limit converts a little slower.')}${S.totalMem ? t(`この PC は ${fmtGB(S.totalMem / 1024)} GB。`, ` This PC has ${fmtGB(S.totalMem / 1024)} GB.`) : ''}</div></div>
+          <div class="hint">${t('0 のときは自動。', '0 = automatic.')}</div></div>
         </div></div>
         ${(() => { const g2 = `<label class="switch"><input type="checkbox" id="f-gen2"><span class="track"></span>
           <span class="txt">${t('Java版 のサーバーで生成を終わらせてから変換', 'Finish generating with a Java server first')}<small>${t('生成途中のチャンクが多いワールド向け (時間がかかります)', 'For worlds with many unfinished chunks (takes long)')}</small></span></label>`; return S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<div class="grp"><div class="grp-h">${t('生成', 'Generation')}</div>${g2}</div>` : ''; })()}
