@@ -375,27 +375,7 @@ func upgradeIfOld(in, out string, allowed, eula bool, dataDir string, jsonOut, q
 		}
 	}
 	logf("this world was saved by an old Java Edition (%s): upgrading a copy with the official Minecraft %s server first", ver, java.ReadFormatName)
-	var last time.Time
-	lastStep := ""
-	progress := func(step string, done, total int64) {
-		if time.Since(last) < 150*time.Millisecond && done != total && step == lastStep {
-			return
-		}
-		last, lastStep = time.Now(), step
-		if jsonOut {
-			jsonEmit(map[string]any{"t": "step", "s": step, "d": done, "n": total})
-		} else if !quiet {
-			unit := "MB"
-			d, n := float64(done)/(1<<20), float64(total)/(1<<20)
-			if step == "upgrade" {
-				unit, d, n = "chunks", float64(done), float64(total)
-			}
-			fmt.Fprintf(os.Stderr, "\r%s: %.0f / %.0f %s   ", step, d, n, unit)
-			if done == total {
-				fmt.Fprint(os.Stderr, "\n")
-			}
-		}
-	}
+	progress := stepProgress(jsonOut, quiet)
 	dir, err := update.UpgradeWorld(in, update.UpgradeOptions{
 		DataDir: dataDir, Version: java.ReadFormatName, WorkDir: work, Logf: logf, Progress: progress,
 	})
@@ -445,27 +425,7 @@ func generateFirst(in string, upgradeAllowed, eula bool, dataDir string, dims []
 			logf("the partly generated copy is kept in %s: run the same conversion again to continue (delete the folder to start over)", work)
 		}
 	})
-	var last time.Time
-	lastStep := ""
-	progress := func(step string, done, total int64) {
-		if time.Since(last) < 150*time.Millisecond && done != total && step == lastStep {
-			return
-		}
-		last, lastStep = time.Now(), step
-		if jsonOut {
-			jsonEmit(map[string]any{"t": "step", "s": step, "d": done, "n": total})
-		} else if !quiet {
-			unit := "MB"
-			d, n := float64(done)/(1<<20), float64(total)/(1<<20)
-			if step == "upgrade" || step == "generate" {
-				unit, d, n = "chunks", float64(done), float64(total)
-			}
-			fmt.Fprintf(os.Stderr, "\r%s: %.0f / %.0f %s   ", step, d, n, unit)
-			if done == total {
-				fmt.Fprint(os.Stderr, "\n")
-			}
-		}
-	}
+	progress := stepProgress(jsonOut, quiet)
 	generating.Store(true)
 	defer generating.Store(false)
 	dir, set, err := update.GenerateWorld(in, update.GenerateOptions{
@@ -482,6 +442,57 @@ func generateFirst(in string, upgradeAllowed, eula bool, dataDir string, dims []
 	}
 	finished = true
 	return dir, set, work, nil
+}
+
+// stepProgress reports the steps before a conversion (downloads, copy,
+// upgrade, generation). Some run at the same time (the downloads while the
+// world is copied), so each step is throttled on its own and the terminal
+// line shows every step that is still running.
+func stepProgress(jsonOut, quiet bool) func(step string, done, total int64) {
+	var mu sync.Mutex
+	last := map[string]time.Time{}
+	type state struct{ done, total int64 }
+	running := map[string]state{}
+	var order []string
+	return func(step string, done, total int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Since(last[step]) < 150*time.Millisecond && done != total {
+			return
+		}
+		last[step] = time.Now()
+		if jsonOut {
+			jsonEmit(map[string]any{"t": "step", "s": step, "d": done, "n": total})
+			return
+		}
+		if quiet {
+			return
+		}
+		if _, ok := running[step]; !ok {
+			order = append(order, step)
+		}
+		running[step] = state{done, total}
+		var parts []string
+		for _, s := range order {
+			st := running[s]
+			if s == "upgrade" || s == "generate" {
+				parts = append(parts, fmt.Sprintf("%s: %d / %d chunks", s, st.done, st.total))
+			} else {
+				parts = append(parts, fmt.Sprintf("%s: %.0f / %.0f MB", s, float64(st.done)/(1<<20), float64(st.total)/(1<<20)))
+			}
+		}
+		fmt.Fprintf(os.Stderr, "\r%s   ", strings.Join(parts, "   "))
+		if done == total {
+			fmt.Fprint(os.Stderr, "\n")
+			delete(running, step)
+			for i, s := range order {
+				if s == step {
+					order = append(order[:i], order[i+1:]...)
+					break
+				}
+			}
+		}
+	}
 }
 
 // A cancel (a "cancel" line on stdin from the GUI, or Ctrl+C) during a

@@ -325,10 +325,10 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 		o.logf("using the copy generated earlier (%s)", world)
 		return world, set, nil
 	}
-	jv, sdir, err := prepareServer(&o.UpgradeOptions)
-	if err != nil {
-		return "", nil, err
-	}
+	// the server, Java and Paper are downloaded while the world is copied
+	o.serialize()
+	wantPaper := o.Server != "official" && (st == nil || !st.Generated)
+	prep := startPrepare(&o.UpgradeOptions, wantPaper)
 	if st == nil {
 		if err := removeAllRetry(o.WorkDir); err != nil {
 			return "", nil, fmt.Errorf("remove the old copy: %w", err)
@@ -343,7 +343,10 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 		}
 		removeForced(world)
 		if o.Upgrade {
-			if err := runUpgrade(jv, sdir, o.WorkDir, &o.UpgradeOptions); err != nil {
+			if err := prep.wait(); err != nil {
+				return "", nil, err
+			}
+			if err := runUpgrade(prep.java, prep.sdir, o.WorkDir, &o.UpgradeOptions); err != nil {
 				return "", nil, err
 			}
 		}
@@ -364,6 +367,10 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 		}
 		o.logf("continuing the generation in %s (%d of %d tiles done)", o.WorkDir, len(st.Done), st.Total)
 	}
+	if err := prep.wait(); err != nil {
+		return "", nil, err
+	}
+	jv, sdir := prep.java, prep.sdir
 	parts := genParts(o.WorkDir, tiles, st)
 	st.Total, st.Chunks = 0, 0
 	for _, pt := range parts {
@@ -377,11 +384,11 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 	}
 	if !st.Generated {
 		srv := genServerSpec{dir: sdir, jar: "server.jar", name: "the official Minecraft server"}
-		if o.Server != "official" {
-			if pdir, err := preparePaper(&o.UpgradeOptions); err != nil {
-				o.logf("Paper is not available (%v): using the official server", err)
+		if wantPaper {
+			if prep.paperErr != nil {
+				o.logf("Paper is not available (%v): using the official server", prep.paperErr)
 			} else {
-				srv = genServerSpec{dir: pdir, jar: "paper.jar", name: "Paper", paper: true}
+				srv = genServerSpec{dir: prep.paperDir, jar: "paper.jar", name: "Paper", paper: true}
 			}
 		}
 		err := runParts(jv, srv, parts, st, &o)

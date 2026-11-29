@@ -336,7 +336,11 @@ func (a *App) run(j *job, args []string, update bool) error {
 			removeAllRetry(j.out + upgradeSuffix)
 		}
 		if canceled && !paused && j.gen != "" {
-			removeAllRetry(j.gen) // 中止: the generated copy too
+			// 中止: the generated copy too. The servers are ended with the
+			// child process but may hold their files for a moment.
+			if err := removeAllPatient(j.gen, 2*time.Minute); err != nil {
+				a.emit(map[string]any{"t": "log", "m": "error: could not delete " + j.gen + ": " + err.Error()})
+			}
 		}
 		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "paused": paused, "update": update}
 		if err != nil && !canceled {
@@ -454,6 +458,19 @@ func fileExists(p string) bool {
 // upgradeSuffix names the folder next to the output where mcconv keeps the
 // upgraded copy of an old Java world (see cmd/mcconv).
 const upgradeSuffix = ".mcconv-upgrade"
+
+// removeAllPatient removes a large folder, retrying while files are still
+// held by processes that are ending.
+func removeAllPatient(dir string, limit time.Duration) error {
+	end := time.Now().Add(limit)
+	for {
+		err := os.RemoveAll(dir)
+		if err == nil || time.Now().After(end) {
+			return err
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
 
 // removeAllRetry removes a folder whose files may be held for a moment by a
 // process that was just stopped.

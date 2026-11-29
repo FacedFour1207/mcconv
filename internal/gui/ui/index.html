@@ -409,6 +409,18 @@ select.input option:disabled { color: var(--text-3); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.modal-scrim { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(5, 10, 15, .45); backdrop-filter: blur(3px); animation: fadein .15s ease both; }
+.modal { width: min(400px, 100%); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); padding: 22px; display: flex; flex-direction: column; gap: 10px; animation: pop .18s cubic-bezier(.2,.9,.25,1.2) both; }
+.modal .mi { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); }
+.modal .mi.info { background: var(--accent-soft); color: var(--accent-ink); }
+.modal .mi .icon { width: 22px; height: 22px; }
+.modal h3 { margin: 4px 0 0; font-size: 16.5px; }
+.modal p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.65; }
+.modal .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.modal .acts .btn { min-width: 96px; justify-content: center; }
+.btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger-solid:hover { filter: brightness(1.08); background: var(--danger); }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .steps { list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; background: var(--surface-2); border-radius: 12px; font-size: 12.5px; }
 .steps li { display: flex; align-items: center; gap: 9px; color: var(--text-3); }
@@ -909,7 +921,8 @@ function renderSide() {
   const gd = $('#btn-gendel');
   if (gd) gd.onclick = async () => {
     const w = S.sel, g = S.gen[w.path];
-    if (!confirm(`生成したコピー (${fmtSize(g.size)}) を消します。元のワールドはそのままです。よろしいですか?`)) return;
+    if (!await askConfirm({ title: '生成したコピーを消しますか?', danger: true, ic: 'x', ok: '消す',
+      body: `途中まで生成したコピー (${fmtSize(g.size)}) を消します。次に変換するときは、最初から生成します。<br>元のワールドはそのままです。` })) return;
     try { await mcDeleteGenerated(w.path); toast('生成したコピーを消しました'); } catch (e) { toast(errText(e), true); }
     loadGenInfo(w);
   };
@@ -1176,7 +1189,8 @@ async function start() {
   };
   try {
     const out = await mcStart(req);
-    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: '準備しています…', log: [], stats: null, err: '', step: null, si: 0, stepT: [performance.now()], stepNote: {} };
+    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: '準備しています…', log: [], stats: null, err: '', step: null, ss: {}, stepNote: {} };
+    reach(S.job, jobSteps(S.job)[0][0]);
     S.view = 'running';
     renderSide();
   } catch (e) { toast(errText(e), true); }
@@ -1214,13 +1228,22 @@ function renderRunning(full) {
         <div class="hint">一時停止: 生成した分を保存して止めます。次に同じワールドを変換すると、続きから始めます。<br>中止: すぐ止めて、作りかけのワールドと生成したコピーを消します。</div>`
       : `<button class="btn danger" id="btn-cancel">${icon('stop')}変換を中止</button>`}
     </div>`;
-    const stopping = (b, text) => { side.querySelectorAll('#btn-pause, #btn-cancel').forEach(x => x.disabled = true); b.lastChild.textContent = text; };
+    // from the click on, the page shows the job as stopping (step times stop too)
+    const stopping = (b, text, phase) => {
+      side.querySelectorAll('#btn-pause, #btn-cancel').forEach(x => x.disabled = true);
+      b.lastChild.textContent = text;
+      j.stopping = performance.now(); j.phase = phase; renderRunning(false);
+    };
     $('#btn-cancel').onclick = async e => {
-      if (j.req.generate && !confirm('中止すると、作りかけのワールドと、生成したコピー (前回の続きも含む) を消します。よろしいですか?\n続きから始めたいときは「一時停止」を使ってください。')) return;
-      stopping(e.currentTarget, '中止しています…'); await mcCancel();
+      const btn = e.currentTarget; // null once the event is over (after the dialog)
+      if (j.req.generate && !await askConfirm({ title: '変換を中止しますか?', danger: true, ic: 'stop', ok: '中止して消す', cancel: '続ける',
+        body: '作りかけのワールドと、生成したコピー (前回の続きの分も含む) を消します。<br>あとで続きから始めたいときは「一時停止」を使ってください。' })) return;
+      if (S.view !== 'running' || j !== S.job) return; // finished while the dialog was open
+      stopping(btn, '中止しています…', j.req.generate ? '中止しています… (作りかけのワールドと生成したコピーを消しています)' : '中止しています…');
+      await mcCancel();
     };
     const bp = $('#btn-pause');
-    if (bp) bp.onclick = async e => { stopping(e.currentTarget, '保存して止めています…'); j.phase = '生成した分を保存しています…'; await mcPause(); };
+    if (bp) bp.onclick = async e => { stopping(e.currentTarget, '保存して止めています…', '一時停止しています… (生成した分を保存しています)'); await mcPause(); };
     $('#log').innerHTML = j.log.map(logLine).join('');
   }
   const ring = $('#ring'), fg = $('#ring-fg');
@@ -1247,22 +1270,72 @@ const STEP_LIST = [
   ['finish', '仕上げ', () => true],
 ];
 function jobSteps(j) { return STEP_LIST.filter(s => s[2](j.req)); }
-// key becomes the running step; the steps before it are done
+// j.ss: state of each step { st: 'run' | 'done', t0, t1 }; some run at the same time
+// (the downloads while the world is copied)
+function stepStart(j, key) { if (!j.ss[key] && !j.stopping) j.ss[key] = { st: 'run', t0: performance.now() }; }
+function stepDone(j, key) {
+  const s = j.ss[key], now = performance.now();
+  if (!s) j.ss[key] = { st: 'done', t0: null, t1: now };
+  else if (s.st === 'run') { s.st = 'done'; s.t1 = now; }
+}
+// key starts; the steps before it are done
 function reach(j, key) {
-  const i = jobSteps(j).findIndex(s => s[0] === key);
-  if (i > j.si) { j.si = i; (j.stepT = j.stepT || [])[i] = performance.now(); }
+  const keys = jobSteps(j).map(s => s[0]), i = keys.indexOf(key);
+  if (i < 0 || j.stopping) return;
+  keys.slice(0, i).forEach(k => stepDone(j, k));
+  stepStart(j, key);
 }
 // final: '' (running), 'done', 'fail' or 'stop'
 function stepsHTML(j, final = '') {
-  const steps = jobSteps(j), T = j.stepT || [], end = j.end || performance.now();
-  return `<ol class="steps">${steps.map(([k, l], i) => {
-    let st = final === 'done' || i < j.si ? 'done' : i === j.si ? (final === 'fail' ? 'fail' : final === 'stop' ? 'stop' : 'run') : 'todo';
-    const t0 = T[i], t1 = i + 1 < steps.length && T[i + 1] ? T[i + 1] : (st !== 'todo' ? end : null);
-    const t = t0 && t1 && st !== 'todo' ? fmtDur((t1 - t0) / 1000) : '';
+  if (j.stopping && !final) final = 'stop';
+  const end = j.end || j.stopping || performance.now();
+  return `<ol class="steps">${jobSteps(j).map(([k, l]) => {
+    const s = j.ss[k];
+    let st = !s ? 'todo' : s.st;
+    if (final === 'done') st = 'done';
+    else if (final && st === 'run') st = final === 'fail' ? 'fail' : 'stop';
+    const t = s && s.t0 ? fmtDur(((s.t1 || end) - s.t0) / 1000) : '';
     const note = (j.stepNote || {})[k];
     return `<li class="${st}"><span class="mk">${st === 'done' ? icon('check') : st === 'fail' ? icon('x') : ''}</span>
       <span class="lb">${l}${note ? `<small>${esc(note)}</small>` : ''}</span><span class="t">${t}</span></li>`;
   }).join('')}</ol>`;
+}
+
+/* ---------- confirmation dialog (in the page, not the browser's) ---------- */
+// resolves true when the person chooses ok
+function askConfirm({ title, body, ok = 'OK', cancel = 'キャンセル', danger = false, ic = 'info' }) {
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    const el = document.createElement('div');
+    el.className = 'modal-scrim';
+    el.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="m-title" aria-describedby="m-body">
+      <div class="mi ${danger ? '' : 'info'}">${icon(ic)}</div>
+      <h3 id="m-title">${esc(title)}</h3><p id="m-body">${body}</p>
+      <div class="acts"><button class="btn" data-a="0">${esc(cancel)}</button>
+        <button class="btn ${danger ? 'danger-solid' : 'primary'}" data-a="1">${esc(ok)}</button></div></div>`;
+    const btns = [...el.querySelectorAll('[data-a]')];
+    const close = v => {
+      document.removeEventListener('keydown', onKey, true);
+      el.remove();
+      if (prev && prev.focus) prev.focus();
+      resolve(v);
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); }
+      else if (e.key === 'Tab') { // keep the focus in the dialog
+        e.preventDefault();
+        btns[(btns.indexOf(document.activeElement) + 1) % btns.length].focus();
+      }
+    };
+    el.addEventListener('click', e => {
+      if (e.target === el) return close(false);
+      const b = e.target.closest('[data-a]');
+      if (b) close(b.dataset.a === '1');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(el);
+    btns[0].focus(); // the safe choice
+  });
 }
 const STEPS = { server: 'サーバーをダウンロードしています…', java: '公式の Java をダウンロードしています…', copy: 'ワールドをコピーしています…', upgrade: '古い形式のワールドを新しい形式に直しています…', generate: 'サーバーでチャンクを生成しています…' };
 function stepCap(st) {
@@ -1336,12 +1409,13 @@ window.__mc = ev => {
       break;
     case 'log': if (!j) break;
       j.log.push(ev.m);
-      { const m = /\]\s*(open|convert|finish)/.exec(ev.m);
+      if (!j.stopping) { const m = /\]\s*(open|convert|finish)/.exec(ev.m);
         if (/open .*region files|open database/.test(ev.m)) j.phase = 'チャンクを変換しています…';
         else if (/convert \d+ chunks/.test(ev.m)) { j.phase = '仕上げています…'; reach(j, 'finish'); }
         else if (/^target:/.test(ev.m) && j.done === 0) j.phase = 'ワールドを読み込んでいます…';
         else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = '公式サーバーを終了しています…'; }
         else if (/^generating \d+ tiles/.test(ev.m)) { reach(j, 'generate'); j.step = { s: 'generate', d: 0, n: 0 }; j.phase = 'サーバーを起動しています…'; }
+        else if (/^the server and Java are ready/.test(ev.m)) { stepDone(j, 'prep'); delete j.stepNote.prep; }
         else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = 'ワールドを読み込んでいます…'; }
         else if (/^continuing the generation/.test(ev.m)) {
           j.phase = '前回の続きから生成します…';
@@ -1363,8 +1437,17 @@ window.__mc = ev => {
         j.step = null; reach(j, 'convert');
         if (j.done > 0 && /準備|読み込|公式サーバー/.test(j.phase)) j.phase = 'チャンクを変換しています…'; }
       break;
-    case 'step': if (!j) break;
-      reach(j, { server: 'prep', java: 'prep', copy: 'copy', upgrade: 'upgrade', generate: 'generate' }[ev.s] || 'prep');
+    case 'step': if (!j || j.stopping) break;
+      if (j.stopping) break;
+      if (ev.s === 'server' || ev.s === 'java') {
+        stepStart(j, 'prep');
+        const mb = v => (v / 1048576).toFixed(0);
+        j.stepNote.prep = `${ev.s === 'java' ? 'Java' : 'サーバー'} をダウンロード中 (${mb(ev.d)} / ${mb(ev.n)} MB)`;
+        if (j.ss.copy && j.ss.copy.st === 'run') break; // the ring keeps showing the copy
+      } else if (ev.s === 'copy') {
+        stepStart(j, 'copy');
+        if (ev.n > 0 && ev.d >= ev.n) stepDone(j, 'copy');
+      } else reach(j, ev.s);
       if (ev.s === 'generate') { // speed over the last minute (the server works in bursts)
         const now = performance.now(), g = j.gsamples || (j.gsamples = []);
         g.push([now, ev.d]); while (g.length > 2 && now - g[0][0] > 60000) g.shift();

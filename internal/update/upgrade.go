@@ -72,10 +72,11 @@ type serverVersion struct {
 // the copy with the official server of o.Version. It returns the folder of
 // the upgraded copy. The caller removes o.WorkDir.
 func UpgradeWorld(src string, o UpgradeOptions) (string, error) {
-	java, sdir, err := prepareServer(&o)
-	if err != nil {
-		return "", err
+	if a, err := filepath.Abs(o.DataDir); err == nil {
+		o.DataDir = a
 	}
+	o.serialize()
+	prep := startPrepare(&o, false) // while the world is copied
 
 	world := filepath.Join(o.WorkDir, "world")
 	if err := os.MkdirAll(o.WorkDir, 0o755); err != nil {
@@ -86,7 +87,10 @@ func UpgradeWorld(src string, o UpgradeOptions) (string, error) {
 		return "", fmt.Errorf("copy the world: %w", err)
 	}
 	removeForced(world)
-	if err := runUpgrade(java, sdir, o.WorkDir, &o); err != nil {
+	if err := prep.wait(); err != nil {
+		return "", err
+	}
+	if err := runUpgrade(prep.java, prep.sdir, o.WorkDir, &o); err != nil {
 		return "", err
 	}
 	return world, nil
@@ -421,4 +425,56 @@ func freePort() (int, error) {
 	}
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// prepared is the server and Java, made ready in the background while the
+// world is copied (downloads use the network, the copy the disk).
+type prepared struct {
+	done     chan struct{}
+	java     string
+	sdir     string // official server folder
+	paperDir string // Paper folder ("" if not wanted or not available)
+	err      error  // the official server or Java could not be prepared
+	paperErr error
+}
+
+// startPrepare downloads the official server and Java (and Paper when
+// paper is set) if they are missing.
+func startPrepare(o *UpgradeOptions, paper bool) *prepared {
+	p := &prepared{done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		p.java, p.sdir, p.err = prepareServer(o)
+		if p.err == nil && paper {
+			p.paperDir, p.paperErr = preparePaper(o)
+		}
+		if p.err == nil {
+			o.logf("the server and Java are ready")
+		}
+	}()
+	return p
+}
+
+func (p *prepared) wait() error {
+	<-p.done
+	return p.err
+}
+
+// serialize makes Logf and Progress safe to call from several goroutines.
+func (o *UpgradeOptions) serialize() {
+	var mu sync.Mutex
+	if f := o.Logf; f != nil {
+		o.Logf = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			f(format, args...)
+		}
+	}
+	if f := o.Progress; f != nil {
+		o.Progress = func(step string, done, total int64) {
+			mu.Lock()
+			defer mu.Unlock()
+			f(step, done, total)
+		}
+	}
 }
