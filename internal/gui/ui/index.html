@@ -1076,6 +1076,7 @@ function renderSide() {
   side.querySelectorAll('#f-comp button').forEach(b => b.onclick = () => { S.comp = +b.dataset.v; savePrefs(); renderSide(); });
   const workersSet = (v, from) => {
     S.workers = Math.min(S.maxWorkers, Math.max(1, Math.round(+v || 1)));
+    S.workersSet = true;
     if (from !== 'r') $('#f-workers').value = S.workers;
     if (from !== 'n') $('#f-workersn').value = S.workers;
     $('#w-val').textContent = S.workers;
@@ -1755,13 +1756,14 @@ document.querySelectorAll('#lang-seg button').forEach(b => b.onclick = () => set
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
-  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genServers: S.genServers || 0 })); } catch (e) {}
+  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workersSet ? S.workers : 0, wv: 2, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genServers: S.genServers || 0 })); } catch (e) {}
 }
 function loadPrefs() {
   let p = null;
   try { p = JSON.parse(mcStorage.getItem('mcconv.prefs') || 'null'); } catch (e) {}
   if (!p) return;
-  if (p.workers >= 1 && p.workers <= S.maxWorkers) S.workers = p.workers;
+  // older versions saved "all threads" without being asked: use the new default then
+  if (p.workers >= 1 && p.workers <= S.maxWorkers && (p.wv === 2 || p.workers !== S.maxWorkers)) { S.workers = p.workers; S.workersSet = true; }
   if (COMP.some(c => c[0] === p.comp)) S.comp = p.comp;
   if (p.mem >= 0 && (!S.totalMem || p.mem < S.totalMem)) S.mem = p.mem;
   S.eula = !!p.eula;
@@ -1798,7 +1800,7 @@ $('#btn-data').onclick = () => mcOpen(S.dataDir);
   renderGrid(); renderSide();
   try {
     const st = await mcState();
-    S.maxWorkers = st.workers; S.workers = st.workers; S.dataDir = st.dataDir; S.totalMem = st.memoryMB;
+    S.maxWorkers = st.workers; S.workers = st.defaultWorkers || st.workers; S.dataDir = st.dataDir; S.totalMem = st.memoryMB;
     loadPrefs();
     $('#s-data').textContent = st.dataDir;
     renderSide();

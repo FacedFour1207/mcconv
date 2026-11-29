@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"mcconv/internal/config"
+	"mcconv/internal/sysinfo"
 	"mcconv/internal/translate"
 	"mcconv/internal/update"
 )
@@ -52,8 +53,9 @@ func newApp(emit func(map[string]any)) *App {
 
 // State is what the page needs at start-up.
 type State struct {
-	Workers  int      `json:"workers"`
-	MemoryMB int      `json:"memoryMB"` // installed RAM
+	Workers  int      `json:"workers"`        // all logical processors
+	DefaultW int      `json:"defaultWorkers"` // without low-power E-cores
+	MemoryMB int      `json:"memoryMB"`       // installed RAM
 	DataDir  string   `json:"dataDir"`
 	Settings Versions `json:"settings"`
 }
@@ -69,7 +71,7 @@ type Versions struct {
 func (a *App) State() State {
 	go a.tablesSummary()
 	go a.versionLists()
-	return State{Workers: runtime.NumCPU(), MemoryMB: totalMemoryMB(), DataDir: a.dataDir, Settings: a.versions()}
+	return State{Workers: runtime.NumCPU(), DefaultW: sysinfo.DefaultWorkers(), MemoryMB: totalMemoryMB(), DataDir: a.dataDir, Settings: a.versions()}
 }
 
 func (a *App) versions() Versions {

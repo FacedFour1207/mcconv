@@ -152,7 +152,7 @@ The edition of the input is detected automatically and it is converted to the ot
 |---|---|
 | `-name NAME` | Name of the converted world (default: the original name) |
 | `-dims overworld,nether,end` | Dimensions to convert |
-| `-workers N` | Number of threads (default: the number of CPU threads) |
+| `-workers N` | Number of threads (default: the CPU threads, without the low-power E-cores of Core Ultra and similar CPUs, which have no L3 cache and slow a conversion down) |
 | `-mem MB` | Memory limit (default: no limit; a lower limit makes conversion slower) |
 | `-compression -2..9` | Output compression level (default 1; 0 = no compression) |
 | `-all-chunks` | Also convert chunks that are not fully generated |

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
 	"runtime/trace"
@@ -21,6 +20,7 @@ import (
 	"mcconv/internal/convert"
 	"mcconv/internal/gui"
 	"mcconv/internal/java"
+	"mcconv/internal/sysinfo"
 	"mcconv/internal/translate"
 	"mcconv/internal/update"
 	"mcconv/internal/world"
@@ -43,7 +43,7 @@ func main() {
 	var (
 		to         = flag.String("to", "", "target edition: bedrock | java (default: the opposite of the input)")
 		dims       = flag.String("dims", "overworld,nether,end", "dimensions to convert")
-		workers    = flag.Int("workers", runtime.GOMAXPROCS(0), "number of parallel workers")
+		workers    = flag.Int("workers", sysinfo.DefaultWorkers(), "number of parallel workers (default: the CPU threads without low-power E-cores)")
 		level      = flag.Int("compression", 1, "compression level -2..9 (0 = none, -2 = Huffman only; default 1)")
 		unfinished = flag.Bool("all-chunks", false, "also convert chunks that are not fully generated")
 		quiet      = flag.Bool("q", false, "no progress output")
