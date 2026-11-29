@@ -466,7 +466,10 @@ select.input option:disabled { color: var(--text-3); }
 .steps li.done { color: var(--text-2); }
 .steps li.done .mk { background: var(--accent); border-color: var(--accent); color: #fff; }
 .steps li.run { color: var(--text); font-weight: 600; }
-.steps li.run .mk { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+.steps li.run .mk { border-color: var(--accent); }
+.steps li.run .mk::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.steps li.stop .mk::after { content: ''; width: 6px; height: 6px; border-radius: 2px; background: var(--text-3); }
+@keyframes pulse { 0%, 100% { transform: scale(.55); opacity: .45; } 50% { transform: scale(1); opacity: 1; } }
 .steps li.fail { color: var(--danger); font-weight: 600; }
 .steps li.fail .mk { background: var(--danger); border-color: var(--danger); color: #fff; }
 .steps li.stop .mk { border-color: var(--text-3); }
@@ -940,8 +943,6 @@ function genHTML(w) {
     ${on ? `<div class="field"><span class="label">${t('同時に動かすサーバー', 'Servers at the same time')}</span>
       <div class="seg full" id="f-gensrv">${[[0, t('自動', 'Auto')], [1, t('1 台', '1')], [2, t('2 台', '2')]].map(([v, l]) => `<button data-v="${v}" class="${(S.genServers || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="hint">${t('2 台にすると約 2 倍速くなりますが、メモリを約 2 倍使います。自動のときは、大きなワールドだけ 2 台にします。前回の続きから始めるときは、前回と同じ台数で続けます。', 'Two servers are about twice as fast but use about twice the memory. Auto uses two for large worlds only. A continued run keeps the number it started with.')}</div></div>` : ''}
-    ${on ? `<label class="switch"><input type="checkbox" id="f-genoff" ${S.genOfficial ? 'checked' : ''}><span class="track"></span>
-      <span class="txt">${t('公式サーバーで生成する', 'Generate with the official server')}<small>${t('通常はオフ (オフのときは Paper で生成します。約 2 倍速くなります)', 'Usually off (Paper is used then, about twice as fast)')}</small></span></label>` : ''}
     ${kept}
     ${on && !isOld(w) ? eulaHTML() : ''}
   </div>`;
@@ -949,6 +950,11 @@ function genHTML(w) {
 
 function renderSide() {
   const side = $('#side');
+  const key = S.view + '|' + (S.sel ? S.sel.path : '');
+  if (key !== S.sideKey) {
+    S.sideKey = key;
+    requestAnimationFrame(() => { side.scrollTop = 0; window.scrollTo(0, 0); });
+  }
   closePicker();
   $('#picker').classList.toggle('disabled-overlay', S.view === 'running');
   $('main').dataset.view = S.sel && S.view === 'setup' ? 'setup' : S.view;
@@ -1034,8 +1040,6 @@ function renderSide() {
   const be = $('#btn-eula');
   if (be) be.onclick = () => { if (window.mcOpenEULA) mcOpenEULA(); };
   side.querySelectorAll('#f-gensrv button').forEach(b => b.onclick = () => { S.genServers = +b.dataset.v; savePrefs(); renderSide(); });
-  const go = $('#f-genoff');
-  if (go) go.onchange = e => { S.genOfficial = e.target.checked; savePrefs(); };
   side.querySelectorAll('#f-gen, #f-gen2').forEach(el => el.onchange = e => { S.genOn[S.sel.path] = e.target.checked; renderSide(); });
   const gd = $('#btn-gendel');
   if (gd) gd.onclick = async () => {
@@ -1322,7 +1326,7 @@ async function start() {
     workers: S.workers, compression: S.comp, allChunks: false, memoryMB: S.mem,
     javaVersion: w.edition === 'bedrock' ? javaTarget() : '',
     replace: replRows().filter(r => r.from.trim() || r.to.trim()).map(r => ({ from: r.from.trim(), to: r.to.trim() })),
-    upgradeOld: isOld(w), generate: genOn(w), genOfficial: genOn(w) && !!S.genOfficial, genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
+    upgradeOld: isOld(w), generate: genOn(w), genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
   };
   try {
     const out = await mcStart(req);
@@ -1333,11 +1337,30 @@ async function start() {
   } catch (e) { toast(errText(e), true); }
 }
 
+// Resume a paused generation: the same request runs again and continues
+// from the saved tiles. The paused time does not count as elapsed.
+async function resumeJob(j) {
+  const b = $('#btn-resume');
+  if (b) { b.disabled = true; b.lastChild.textContent = t('再開しています…', 'Resuming…'); }
+  try {
+    const out = await mcStart(j.req);
+    Object.assign(j, { out, start: j.start + (performance.now() - j.pauseAt), done: 0, total: -1, rate: 0, grate: 0, samples: [], gsamples: null,
+      step: null, ss: {}, stepNote: {}, stopping: null, paused: false, pauseAt: null, end: null, eta: null, converting: false, err: '',
+      phase: t('再開しています…', 'Resuming…') });
+    j.log.push('--- resumed ---');
+    reach(j, jobSteps(j)[0][0]);
+    renderRunning(true);
+  } catch (e) {
+    toast(errText(e), true);
+    if (b) { b.disabled = false; b.lastChild.textContent = t('再開', 'Resume'); }
+  }
+}
+
 function renderRunning(full) {
   const j = S.job; const side = $('#side');
   const st = j.total < 0 && j.step ? j.step : null; // upgrading an old world
   const pct = st ? (st.n > 0 ? Math.min(100, st.d * 100 / st.n) : null) : j.total > 0 ? Math.min(100, j.done * 100 / j.total) : null;
-  const elapsed = (performance.now() - j.start) / 1000;
+  const elapsed = ((j.paused ? j.pauseAt : performance.now()) - j.start) / 1000;
   const gen = st && st.s === 'generate';
   const rate = gen ? j.grate : j.rate;
   const eta = gen ? (j.grate > 0 ? (st.n - st.d) / j.grate : NaN) : pct != null && j.rate > 0 ? (j.total - j.done) / j.rate : NaN;
@@ -1360,7 +1383,7 @@ function renderRunning(full) {
         <div class="stat"><div class="k">${t('残り時間 (目安)', 'Remaining (estimate)')}</div><div class="v" id="st-eta">—</div></div>
       </div>
       <div class="log" id="log"></div>
-      ${j.req.generate ? `<div class="btnrow"><button class="btn" id="btn-pause">${icon('pause')}${t('一時停止', 'Pause')}</button>
+      ${j.req.generate ? `<div class="btnrow">${j.paused ? `<button class="btn primary" id="btn-resume">${icon('play')}${t('再開', 'Resume')}</button>` : `<button class="btn" id="btn-pause">${icon('pause')}${t('一時停止', 'Pause')}</button>`}
         <button class="btn danger" id="btn-cancel">${icon('stop')}${t('中止', 'Cancel')}</button></div>
         <div class="hint">${t('一時停止: 生成した分を保存して止めます。次に同じワールドを変換すると、続きから始めます。<br>中止: すぐ止めて、作りかけのワールドと生成したコピーを消します。', 'Pause: saves what was generated and stops. Converting the same world again continues.<br>Cancel: stops at once and deletes the partial world and the generated copy.')}</div>`
       : `<button class="btn danger" id="btn-cancel">${icon('stop')}${t('変換を中止', 'Cancel the conversion')}</button>`}
@@ -1373,17 +1396,39 @@ function renderRunning(full) {
     };
     $('#btn-cancel').onclick = async e => {
       const btn = e.currentTarget; // null once the event is over (after the dialog)
+      if (j.paused) { // nothing runs: delete the generated copy
+        if (!await askConfirm({ title: t('変換を中止しますか?', 'Cancel the conversion?'), danger: true, ic: 'stop', ok: t('中止して消す', 'Cancel and delete'), cancel: t('やめる', 'Keep it'),
+          body: t('生成したコピーを消します。次に変換するときは、最初から生成します。<br>あとで続きから始めたいときは、このまま「再開」を押すか、画面を閉じてください。', 'The generated copy is deleted. The next conversion generates from the start.<br>To continue later, press "Resume" or just close the window.') })) return;
+        if (S.job !== j) return;
+        btn.disabled = true;
+        try { await mcDeleteGenerated(j.req.source); } catch (err) { /* nothing was kept */ }
+        j.paused = false; S.view = 'canceled'; renderSide();
+        return;
+      }
       if (j.req.generate && !await askConfirm({ title: t('変換を中止しますか?', 'Cancel the conversion?'), danger: true, ic: 'stop', ok: t('中止して消す', 'Cancel and delete'), cancel: t('続ける', 'Keep going'),
         body: t('作りかけのワールドと、生成したコピー (前回の続きの分も含む) を消します。<br>あとで続きから始めたいときは「一時停止」を使ってください。', 'The partial world and the generated copy (also from earlier runs) are deleted.<br>To continue later, use "Pause" instead.') })) return;
       if (S.view !== 'running' || j !== S.job) return; // finished while the dialog was open
       stopping(btn, t('中止しています…', 'Canceling…'), j.req.generate ? t('中止しています… (作りかけのワールドと生成したコピーを消しています)', 'Canceling… (deleting the partial world and the generated copy)') : t('中止しています…', 'Canceling…'));
       await mcCancel();
     };
+    const br = $('#btn-resume');
+    if (br) br.onclick = () => resumeJob(j);
     const bp = $('#btn-pause');
     if (bp) bp.onclick = async e => { stopping(e.currentTarget, t('保存して止めています…', 'Saving and stopping…'), t('一時停止しています… (生成した分を保存しています)', 'Pausing… (saving what was generated)')); await mcPause(); };
     $('#log').innerHTML = j.log.map(logLine).join('');
   }
   const ring = $('#ring'), fg = $('#ring-fg');
+  if (j.paused) { // the ring keeps the progress; the center says so
+    ring.classList.remove('indet');
+    $('#pct').textContent = t('停止中', 'Paused'); $('#pct').style.fontSize = '30px';
+    $('#cap').textContent = st ? stepCap(st) : '';
+    $('#phase').textContent = j.phase;
+    $('#steps').innerHTML = stepsHTML(j);
+    $('#st-el').textContent = fmtDur(elapsed);
+    $('#st-eta').textContent = '—';
+    $('#st-rate').innerHTML = `— <small>${t('チャンク/秒', 'chunks/s')}</small>`;
+    return;
+  }
   ring.classList.toggle('indet', pct == null);
   fg.style.strokeDashoffset = pct == null ? C * .75 : C * (1 - pct / 100);
   $('#pct').textContent = pct == null ? fmtN(j.done) : Math.floor(pct) + '%';
@@ -1603,8 +1648,14 @@ window.__mc = ev => {
     case 'exit':
       if (ev.update) { updateFinished(ev); break; }
       if (!j) break;
+      if (ev.paused) { // stays on this page; "Resume" starts the job again
+        j.paused = true; j.pauseAt = performance.now();
+        j.phase = t('一時停止しました。「再開」を押すと続きから始めます。', 'Paused. Press "Resume" to continue.');
+        renderRunning(true);
+        break;
+      }
       j.end = j.end || performance.now();
-      S.view = ev.ok ? 'done' : ev.paused ? 'paused' : ev.canceled ? 'canceled' : 'error';
+      S.view = ev.ok ? 'done' : ev.canceled ? 'canceled' : 'error';
       if (!ev.ok && !ev.canceled && !j.err) j.err = ev.m || t('不明なエラー', 'Unknown error');
       renderSide();
       if (ev.ok) { toast(t('変換が完了しました', 'Conversion complete')); loadWorlds(); }
@@ -1673,7 +1724,7 @@ document.querySelectorAll('#lang-seg button').forEach(b => b.onclick = () => set
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
-  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genOfficial: !!S.genOfficial, genServers: S.genServers || 0 })); } catch (e) {}
+  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genServers: S.genServers || 0 })); } catch (e) {}
 }
 function loadPrefs() {
   let p = null;
@@ -1683,7 +1734,6 @@ function loadPrefs() {
   if (COMP.some(c => c[0] === p.comp)) S.comp = p.comp;
   if (p.mem >= 0 && (!S.totalMem || p.mem < S.totalMem)) S.mem = p.mem;
   S.eula = !!p.eula;
-  S.genOfficial = !!p.genOfficial;
   if ([0, 1, 2].includes(p.genServers)) S.genServers = p.genServers;
   if (typeof p.javaVer === 'string') S.javaVer = p.javaVer;
   if (p.repl) for (const k of ['bedrock', 'java']) {

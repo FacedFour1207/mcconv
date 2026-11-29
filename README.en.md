@@ -85,7 +85,7 @@ When most chunks of the selected world are unfinished, the conversion settings s
 - This takes a long time and loads the PC: part of an Earth map (16,384 chunks) took about 40 seconds with Paper and about 1.5 minutes with the official server (on the PC listed below). It needs 2 to 3 times the world's size in free disk space.
 - Two servers use about twice the memory.
 - While converting, a checklist shows the steps (prepare, copy, generate, convert, finish) and marks the finished ones.
-- During generation you can pause or cancel. Pause lets the servers save what they generated and keeps the copy; converting the same world again continues where it left off (progress is also saved every 5 minutes; after a crash it continues from the last save). Cancel stops at once and deletes the partial world and the generated copy. Ctrl+C on the command line pauses. If the original world changed, it starts again. Delete the copy with "delete and start over" in the settings, or delete the folder.
+- During generation you can pause or cancel. Pause lets the servers save what they generated and keeps the copy; "Resume" on the same page continues, and so does converting the same world again later (progress is also saved every 5 minutes; after a crash it continues from the last save). Cancel stops at once and deletes the partial world and the generated copy. Ctrl+C on the command line pauses. If the original world changed, it starts again. Delete the copy with "delete and start over" in the settings, or delete the folder.
 - Loaded chunks tick for a short while during generation (water flows, leaves may decay).
 - On 4,096 chunks of an Earth map (Earth24k), generating added copper ore (0 to about 330,000), coal ore (about 30,000 to 420,000) and oak logs (188 to about 9,600).
 
@@ -157,7 +157,7 @@ The edition of the input is detected automatically and it is converted to the ot
 | `-java-version 1.21.1` | Java version to write (1.21.1 or later; default: `versions.json`, else the tables' version) |
 | `-replace from=to,from=to` | Replace blocks (e.g. `barrier=invisible_bedrock`; source edition ID = target edition ID; add-on / mod IDs with states also work: `stone=addon:custom_block[stage=1]`) |
 | `-upgrade-old` | Upgrade Java worlds from 1.21.0 and earlier with the official server first (see above) |
-| `-generate` | Finish generating unfinished chunks with the official server first (see above) |
+| `-generate` | Finish generating unfinished chunks with a server first (see above) |
 | `-generate-parallel N` | Tiles of 16 x 16 chunks generated at the same time (default 8) |
 | `-generate-server paper` | Server that generates: `paper` or `official` (default `paper`) |
 | `-generate-servers N` | Servers generating at the same time (`1` or `2`; default `0` = 2 for worlds at least 8 region files wide) |
