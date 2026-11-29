@@ -19,10 +19,13 @@ Double-click it, pick a world, press a button — that's it.
 2. Double-click `mcconv.exe`.
    - If "Windows protected your PC" appears, click "More info" → "Run anyway" (shown for apps without a code signature).
 3. The Java and Bedrock worlds on your PC are listed. Click the world you want to convert.
-   - For a world stored elsewhere, use "Open folder" (フォルダから開く).
+   - For a world stored elsewhere, use "Open a folder".
+   - A `.mcworld` or `.zip` world can be opened with "Open a file" (the world may be at the top of the archive or one folder down).
+   - You can also drag and drop a world folder, `.mcworld` or `.zip` onto the window.
 4. The conversion settings page opens. Check the settings and press "Start conversion" (変換を開始).
    - If you picked the wrong world, "Choose another world" (ワールドを選び直す) at the top right goes back to the list.
 5. When it finishes, start the game. The converted world is in your world list.
+   - "Save as .mcworld" / "Save as .zip" on the result page also saves it as a file (the Downloads folder first).
 
 The original world is never modified. Do not open the world in the game while it is being converted; a world that is open in the game is refused before the conversion starts.
 
@@ -146,7 +149,7 @@ mcconv [options] <input world> <output world (empty folder)>
 mcconv update-data          (update the mapping data after a game update)
 ```
 
-The edition of the input is detected automatically and it is converted to the other edition.
+The edition of the input is detected automatically and it is converted to the other edition. The input may also be a `.mcworld` / `.zip`, and an output named `NAME.mcworld` / `NAME.zip` is written as a file.
 
 | Option | Description |
 |---|---|

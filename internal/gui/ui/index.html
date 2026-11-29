@@ -143,6 +143,9 @@ main {
 .panel-head .sub { color: var(--text-3); font-size: 12.5px; }
 
 /* world picker */
+.drophint { margin: -4px 20px 14px; padding: 8px 12px; border: 1.5px dashed var(--border-strong); border-radius: 12px; color: var(--text-3); font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+.drophint[hidden] { display: none; }
+.drophint .icon { width: 16px; height: 16px; color: var(--accent); flex: none; }
 .toolbar { display: flex; gap: 10px; padding: 0 20px 14px; align-items: center; flex-wrap: wrap; }
 .seg {
   display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px;
@@ -451,6 +454,10 @@ select.input option:disabled { color: var(--text-3); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.dropzone { position: fixed; inset: 10px; z-index: 90; border: 3px dashed var(--accent); border-radius: 22px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(3px); display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.dropzone.on { opacity: 1; }
+.dropzone div { text-align: center; font-size: 15px; font-weight: 700; color: var(--accent-ink); line-height: 1.7; }
+.dropzone small { display: block; font-weight: 500; color: var(--text-2); font-size: 12.5px; }
 .modal-scrim { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(5, 10, 15, .45); backdrop-filter: blur(3px); animation: fadein .15s ease both; }
 .modal { width: min(400px, 100%); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); padding: 22px; display: flex; flex-direction: column; gap: 10px; animation: pop .18s cubic-bezier(.2,.9,.25,1.2) both; }
 .modal .mi { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); }
@@ -588,6 +595,7 @@ main .panel { animation: rise .25s ease both; }
         <button class="btn" id="btn-pick"><svg class="icon"><use href="#i-folder"/></svg><span data-en="Open a folder">フォルダから開く</span></button>
         <button class="btn" id="btn-pickfile"><svg class="icon"><use href="#i-cube"/></svg><span data-en="Open a file (.mcworld / .zip)">ファイルから開く (.mcworld / .zip)</span></button>
       </div>
+      <div class="drophint" id="drophint" hidden><svg class="icon"><use href="#i-download"/></svg><span data-en="You can also drag and drop a world folder, .mcworld or .zip onto this window">ワールドのフォルダ・.mcworld・.zip を、この画面にドラッグ&ドロップしても開けます</span></div>
       <div class="worlds"><div class="grid" id="grid"></div></div>
     </section>
 
@@ -792,6 +800,33 @@ $('#btn-pick').onclick = async () => {
   if (S.view === 'running') return;
   openPath(await mcPickFolder(t('変換するワールドのフォルダを選択', 'Choose the folder of the world to convert'), ''));
 };
+/* ---------- drag and drop ---------- */
+// The page cannot see the paths of dropped files: they are posted to Go,
+// which reads them and answers with a "drop" event.
+const dropzone = document.createElement('div');
+dropzone.className = 'dropzone';
+document.body.append(dropzone);
+let dragDepth = 0;
+const canDropNow = () => S.view !== 'running' && !!(window.chrome && chrome.webview && chrome.webview.postMessageWithAdditionalObjects);
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+document.addEventListener('dragenter', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  if (++dragDepth === 1 && canDropNow()) {
+    dropzone.innerHTML = `<div>${t('ここに落とすと、そのワールドを開きます', 'Drop to open the world')}<small>${t('ワールドのフォルダ、.mcworld、.zip', 'A world folder, .mcworld or .zip')}</small></div>`;
+    dropzone.classList.add('on');
+  }
+});
+document.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = canDropNow() ? 'copy' : 'none'; } });
+document.addEventListener('dragleave', e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; dropzone.classList.remove('on'); } });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); // never let the page open the file itself
+  dragDepth = 0; dropzone.classList.remove('on');
+  if (!canDropNow() || !e.dataTransfer.files.length) return;
+  chrome.webview.postMessageWithAdditionalObjects('mcconv-drop', e.dataTransfer.files);
+});
+
 $('#btn-pickfile').onclick = async () => {
   if (S.view === 'running' || !window.mcPickWorldFile) return;
   openPath(await mcPickWorldFile());
@@ -1732,6 +1767,7 @@ window.__mc = ev => {
       renderSide();
       if (ev.ok) { toast(t('変換が完了しました', 'Conversion complete')); loadWorlds(); }
       break;
+    case 'drop': if (S.view !== 'running' && ev.paths && ev.paths.length) openPath(ev.paths[0]); break;
     case 'pack': if (j && j.export) { j.export.d = ev.d; j.export.n = ev.n; renderExport(j); } break;
     case 'packed': if (j && j.export) { j.export.state = 'done'; j.export.path = ev.path; renderExport(j); toast(t('ファイルとして保存しました', 'Saved as a file')); } break;
     case 'packerr': if (j && j.export) { j.export.state = 'err'; j.export.err = ev.m; renderExport(j); } toast(ev.m, true); break;
@@ -1840,6 +1876,8 @@ $('#btn-data').onclick = () => mcOpen(S.dataDir);
   applyTheme();
   applyStatic();
   if (window.mcSetLang) { try { await mcSetLang(LANG); } catch (e) {} }
+  // drag and drop works when Go could hook the drops
+  try { $('#drophint').hidden = !(window.mcCanDrop && await mcCanDrop()); } catch (e) {}
   renderGrid(); renderSide();
   try {
     const st = await mcState();

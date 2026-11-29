@@ -98,6 +98,8 @@ func Run() error {
 		js := "window.__mc && window.__mc(" + string(b) + ")"
 		w.Dispatch(func() { w.Eval(js) })
 	})
+	// files dropped on the page arrive with their paths (see drop_windows.go)
+	canDrop := hookDrops(w, func(paths []string) { app.emit(map[string]any{"t": "drop", "paths": paths}) })
 	bind := func(name string, f any) {
 		if err := w.Bind(name, f); err != nil {
 			panic(err)
@@ -114,6 +116,7 @@ func Run() error {
 	bind("mcSaveVersions", app.SaveVersions)
 	bind("mcBlockIDs", app.BlockIDs)
 	bind("mcCheckReplace", app.CheckReplace)
+	bind("mcCanDrop", func() bool { return canDrop })
 	bind("mcGenInfo", app.GenInfo)
 	bind("mcCheckSpace", app.CheckSpace)
 	bind("mcDeleteGenerated", app.DeleteGenerated)
