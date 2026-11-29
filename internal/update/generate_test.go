@@ -153,7 +153,9 @@ func TestPartsForAndSplitMerge(t *testing.T) {
 	if n, _ := partsFor(tiles, 1); n != 1 {
 		t.Errorf("servers 1: %d", n)
 	}
-	defer func(f func() int) { totalMemoryMB = f }(totalMemoryMB)
+	// the PC is pretended (CI machines have few CPU threads)
+	defer func(m, c func() int) { totalMemoryMB, numCPU = m, c }(totalMemoryMB, numCPU)
+	numCPU = func() int { return 16 }
 	totalMemoryMB = func() int { return 8 * 1024 }
 	if n, _ := partsFor(tiles, 0); n != 1 {
 		t.Errorf("auto with 8 GB of memory: %d servers", n)
@@ -163,6 +165,11 @@ func TestPartsForAndSplitMerge(t *testing.T) {
 	if n != 2 || split != 0 {
 		t.Errorf("auto: %d servers, split %d", n, split)
 	}
+	numCPU = func() int { return 4 }
+	if n, _ := partsFor(tiles, 0); n != 1 {
+		t.Errorf("auto with 4 CPU threads: %d servers", n)
+	}
+	numCPU = func() int { return 16 }
 	if n, _ := partsFor(tiles[:4], 0); n != 1 {
 		t.Errorf("auto, 2 columns: %d servers", n)
 	}

@@ -136,11 +136,12 @@ func CheckSpace(j SpaceJob) error {
 var (
 	totalMemoryMB = sysinfo.TotalMemoryMB
 	freeBytes     = sysinfo.FreeBytes
+	numCPU        = runtime.NumCPU
 )
 
 // twoServersFit reports whether the PC can run two servers at once: each
 // server takes up to a quarter of the memory by default, and each needs
 // several CPU threads.
 func twoServersFit() bool {
-	return totalMemoryMB() >= 16*1024 && runtime.NumCPU() >= 8
+	return totalMemoryMB() >= 16*1024 && numCPU() >= 8
 }
