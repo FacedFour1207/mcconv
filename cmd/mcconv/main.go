@@ -167,6 +167,13 @@ func main() {
 	}
 	genWork := ""
 	listenCancel(*jsonOut)
+	if update.WorldInUse(in) {
+		err := fmt.Errorf("the world is open in the game (or a server): close it, then convert")
+		if *jsonOut {
+			jsonFatal(err)
+		}
+		fatal(err)
+	}
 	if !*noSpace {
 		old := false
 		if from == "java" {

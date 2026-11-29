@@ -83,8 +83,12 @@ func UpgradeWorld(src string, o UpgradeOptions) (string, error) {
 		return "", err
 	}
 	o.logf("copying the world to %s", world)
+	stamp := sourceStamp(src, nil)
 	if err := copyWorld(src, world, func(done, total int64) { o.progress("copy", done, total) }); err != nil {
 		return "", fmt.Errorf("copy the world: %w", err)
+	}
+	if sourceStamp(src, nil) != stamp {
+		return "", ErrSourceChanged
 	}
 	removeForced(world)
 	if err := prep.wait(); err != nil {

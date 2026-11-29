@@ -24,8 +24,11 @@ Double-click it, pick a world, press a button — that's it.
    - If you picked the wrong world, "Choose another world" (ワールドを選び直す) at the top right goes back to the list.
 5. When it finishes, start the game. The converted world is in your world list.
 
-The original world is never modified. Do not open the world in the game while it is being converted.
+The original world is never modified. Do not open the world in the game while it is being converted; a world that is open in the game is refused before the conversion starts.
 
+Before starting, mcconv estimates whether there is enough free disk space. If there may not be, a warning appears above the start button; tick "Convert anyway" to go ahead (`-no-space-check` on the command line).
+
+- "日本語 / EN" at the top right switches the language of the app (the first time it follows the Windows language).
 - The three buttons at the top right (screen / sun / moon) set the theme: follow the system, light or dark.
 - The selected world's thumbnail and version are shown in the conversion settings.
 - For Bedrock → Java, the Java version to write is chosen in the conversion settings. Java → Bedrock always writes for the newest Bedrock Edition.
@@ -161,6 +164,7 @@ The edition of the input is detected automatically and it is converted to the ot
 | `-generate-parallel N` | Tiles of 16 x 16 chunks generated at the same time (default 8) |
 | `-generate-server paper` | Server that generates: `paper` or `official` (default `paper`) |
 | `-generate-servers N` | Servers generating at the same time (`1` or `2`; default `0` = 2 for worlds at least 8 region files wide) |
+| `-no-space-check` | Do not check the free disk space before starting |
 | `-keep-generated` | Keep the generated copy (`<input>.mcconv-generate`) after converting |
 | `-accept-eula` | Accept the Minecraft [EULA](https://aka.ms/MinecraftEULA) (needed for `-upgrade-old` and `-generate`) |
 | `-data DIR` | Folder for settings and updated data (default: `mcconv-data` next to the exe) |

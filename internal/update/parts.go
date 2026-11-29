@@ -28,6 +28,10 @@ const AutoTwoColumns = 8
 // or the generation was canceled.
 var errQuit = errors.New("stopped because the other server failed")
 
+// ErrSourceChanged: the world changed while it was copied (played in the
+// game, for example); the copy is not used.
+var ErrSourceChanged = errors.New("the world changed while it was being copied (is it open in the game?); close the world in the game and convert again")
+
 // ErrGenerateCanceled is returned when GenerateOptions.Cancel was closed.
 var ErrGenerateCanceled = errors.New("generation canceled (the progress is saved)")
 

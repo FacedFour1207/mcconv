@@ -115,6 +115,7 @@ func Run() error {
 	bind("mcBlockIDs", app.BlockIDs)
 	bind("mcCheckReplace", app.CheckReplace)
 	bind("mcGenInfo", app.GenInfo)
+	bind("mcCheckSpace", app.CheckSpace)
 	bind("mcDeleteGenerated", app.DeleteGenerated)
 	bind("mcPickFolder", func(title, initial string) string { return pickFolder(hwnd, title, initial) })
 	bind("mcOpen", openInExplorer)

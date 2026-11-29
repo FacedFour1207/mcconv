@@ -180,6 +180,27 @@ type StartRequest struct {
 	// GenOfficial generates with the official server instead of Paper
 	GenOfficial bool `json:"genOfficial"`
 	GenServers  int  `json:"genServers"` // 0 = automatic, 1 or 2
+	// IgnoreSpace starts although CheckSpace warned (the person chose to)
+	IgnoreSpace bool `json:"ignoreSpace"`
+}
+
+// SpaceInfo is the result of CheckSpace for the page.
+type SpaceInfo struct {
+	OK    bool   `json:"ok"`
+	Drive string `json:"drive"`
+	Need  string `json:"need"`
+	Free  string `json:"free"`
+}
+
+// CheckSpace estimates whether the drives have room for the job.
+func (a *App) CheckSpace(r StartRequest) SpaceInfo {
+	err := update.CheckSpace(update.SpaceJob{Source: r.Source, Output: filepath.Join(r.DestRoot, "x"), ToJava: r.Target == "java",
+		Generate: r.Generate, Upgrade: r.UpgradeOld && !r.Generate})
+	var se *update.SpaceError
+	if errors.As(err, &se) {
+		return SpaceInfo{Drive: se.Drive, Need: update.FormatBytes(se.Need), Free: update.FormatBytes(se.Free)}
+	}
+	return SpaceInfo{OK: true}
 }
 
 // eulaURL is the Minecraft EULA, shown before the official server runs.
@@ -252,9 +273,12 @@ func (a *App) Start(r StartRequest) (string, error) {
 		}
 		args = append(args, "-accept-eula")
 	}
+	if update.WorldInUse(r.Source) {
+		return "", errors.New(tr("このワールドはゲームで開かれています。ゲームでワールドを閉じてから変換してください。", "This world is open in the game. Close it in the game, then convert."))
+	}
 	// enough free space? (checked here so the page can say so at once)
 	if err := update.CheckSpace(update.SpaceJob{Source: r.Source, Output: out, ToJava: r.Target == "java",
-		Generate: r.Generate, Upgrade: r.UpgradeOld && !r.Generate}); err != nil {
+		Generate: r.Generate, Upgrade: r.UpgradeOld && !r.Generate}); err != nil && !r.IgnoreSpace {
 		var se *update.SpaceError
 		if errors.As(err, &se) {
 			return "", fmt.Errorf(tr("%s の空き容量が足りません (約 %s 必要、空きは %s)", "Not enough free space on %s (about %s needed, %s free)"),

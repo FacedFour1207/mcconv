@@ -241,6 +241,9 @@ main {
 .setup-grid:not([data-tab="repl"]) .col-r { display: none; }
 .startbar { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 14px 20px 20px; background: linear-gradient(to bottom, transparent, var(--surface-solid) 34%); z-index: 3; }
 .startbar .btn { width: 100%; }
+.startbar { display: flex; flex-direction: column; gap: 10px; }
+.spacewarn { background: var(--danger-soft); border-radius: 12px; padding: 10px 13px; font-size: 12.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
+.spacewarn b { color: var(--danger); }
 .card { border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-solid); padding: 14px; display: flex; flex-direction: column; gap: 14px; }
 .card-h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
 .card-h .icon { width: 17px; height: 17px; color: var(--accent); }
@@ -255,7 +258,8 @@ main {
   .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .setup-grid .pane, .setup-grid:not([data-tab="repl"]) .col-r { display: flex; }
   .col-r { position: sticky; top: 0; max-height: calc(100vh - 230px); overflow-y: auto; border-radius: var(--radius); }
-  .startbar { display: flex; justify-content: flex-end; }
+  .startbar { align-items: flex-end; }
+  .spacewarn { width: min(100%, 520px); }
   .startbar .btn { width: min(100%, 420px); }
 }
 .side-body { flex: 1; overflow-y: auto; padding: 0 20px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
@@ -799,7 +803,7 @@ $('#btn-back').onclick = () => {
 };
 
 async function select(w) {
-  S.sel = w; S.name = w.name; S.view = 'setup'; S.force = false;
+  S.sel = w; S.name = w.name; S.view = 'setup'; S.force = false; S.spaceWarn = null; S.ignoreSpace = false;
   renderGrid();
   setPage('setup');
   const target = w.edition === 'java' ? 'bedrock' : 'java';
@@ -1020,7 +1024,10 @@ function renderSide() {
       </div>
       <div class="col-r"><div class="pane" data-pane="repl">${replHTML()}</div></div>
     </div>
-    <div class="startbar"><button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
+    <div class="startbar">${S.spaceWarn ? `<div class="spacewarn" role="alert">
+      <div><b>${t('空き容量が足りないかもしれません。', 'There may not be enough free space.')}</b><br>${t(`${esc(S.spaceWarn.drive)} に約 ${esc(S.spaceWarn.need)} 必要ですが、空きは ${esc(S.spaceWarn.free)} です。`, `About ${esc(S.spaceWarn.need)} is needed on ${esc(S.spaceWarn.drive)}, ${esc(S.spaceWarn.free)} is free.`)}</div>
+      <label class="eula"><input type="checkbox" id="f-ignspace" ${S.ignoreSpace ? 'checked' : ''}><span>${t('警告を無視して変換する', 'Convert anyway')}</span></label></div>` : ''}
+      <button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
   side.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
     S.ptab = b.dataset.ptab;
     $('#setup-grid').dataset.tab = S.ptab;
@@ -1033,6 +1040,8 @@ function renderSide() {
   if (gu) gu.onclick = () => openDrawer(true);
   const fc = $('#f-force');
   if (fc) fc.onchange = e => { S.force = e.target.checked; updateStartBtn(); };
+  const fi = $('#f-ignspace');
+  if (fi) fi.onchange = e => { S.ignoreSpace = e.target.checked; updateStartBtn(); };
   const fe = $('#f-eula');
   if (fe) fe.onchange = e => { S.eula = e.target.checked; savePrefs(); updateStartBtn(); };
   const be = $('#btn-eula');
@@ -1056,6 +1065,7 @@ function renderSide() {
         S.dest = p;
       }
     } else S.dest = e.target.value;
+    S.spaceWarn = null; S.ignoreSpace = false;
     renderSide();
   };
   bindRepl();
@@ -1100,7 +1110,7 @@ const shortID = s => s.trim().toLowerCase().replace(/^minecraft:/, '');
 // an id outside "minecraft:" (an add-on or mod block)
 const isCustomID = s => { const m = /^\s*([^:[\s]+)\s*:/.exec(s); return !!m && m[1].toLowerCase() !== 'minecraft'; };
 function startBlocked() {
-  return (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
+  return (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
 }
 function updateStartBtn() { const b = $('#btn-start'); if (b) b.disabled = startBlocked(); }
 function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim()).length; }
@@ -1326,6 +1336,14 @@ async function start() {
     replace: replRows().filter(r => r.from.trim() || r.to.trim()).map(r => ({ from: r.from.trim(), to: r.to.trim() })),
     upgradeOld: isOld(w), generate: genOn(w), genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
   };
+  // free space: warn first; the person can still start anyway
+  if (!S.ignoreSpace && window.mcCheckSpace) {
+    try {
+      const sp = await mcCheckSpace(req);
+      if (!sp.ok) { S.spaceWarn = sp; renderSide(); return; }
+    } catch (e) {}
+  }
+  req.ignoreSpace = !!S.ignoreSpace;
   try {
     const out = await mcStart(req);
     S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: t('準備しています…', 'Preparing…'), log: [], stats: null, err: '', step: null, ss: {}, stepNote: {} };

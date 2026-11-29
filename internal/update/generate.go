@@ -123,27 +123,25 @@ func (s *GenerateState) Matches(src string, dims []world.Dimension, version stri
 // sourceStamp identifies the state of a source world: level.dat and the
 // region files of the dimensions.
 func sourceStamp(src string, dims []world.Dimension) string {
-	var size, mod int64
-	if st, err := os.Stat(filepath.Join(src, "level.dat")); err == nil {
-		size, mod = st.Size(), st.ModTime().Unix()
-	}
-	var regions, bytes int64
-	if w, err := java.Open(src); err == nil {
-		for _, d := range dims {
-			files, _ := anvil.ListRegions(w.RegionDir(d))
-			for _, f := range files {
-				if st, err := os.Stat(f); err == nil {
-					regions++
-					bytes += st.Size()
-				}
-			}
+	// every file but session.lock: count, size and the newest change, so a
+	// file rewritten in place (same size) is noticed too
+	var files, bytes, newest int64
+	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() || d.Name() == "session.lock" {
+			return nil
 		}
-	}
+		if fi, err := d.Info(); err == nil {
+			files++
+			bytes += fi.Size()
+			newest = max(newest, fi.ModTime().UnixNano())
+		}
+		return nil
+	})
 	var dn []string
 	for _, d := range dims {
 		dn = append(dn, strconv.Itoa(int(d)))
 	}
-	return fmt.Sprintf("%d-%d-%d-%d-%s", size, mod, regions, bytes, strings.Join(dn, ","))
+	return fmt.Sprintf("%d-%d-%d-%s", files, bytes, newest, strings.Join(dn, ","))
 }
 
 // ChunkSet is a set of chunk positions per dimension.
@@ -361,6 +359,12 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 				return "", nil, err
 			}
 			return "", nil, fmt.Errorf("copy the world: %w", err)
+		}
+		// the world must not have changed while it was copied (or since the
+		// copy began, for a continued copy)
+		if sourceStamp(src, o.Dimensions) != st.Stamp {
+			os.Remove(filepath.Join(o.WorkDir, GenerateStateFile)) // the next run starts again
+			return "", nil, ErrSourceChanged
 		}
 		st.Stage = "prepare"
 		if err := st.save(o.WorkDir); err != nil {
