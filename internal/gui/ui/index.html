@@ -602,7 +602,7 @@ const COMP = [[0, '無圧縮', '最速・容量大'], [1, '標準', 'おすす�
 const S = {
   tab: 'java', q: '', worlds: { java: [], bedrock: [] }, extra: [], sizes: {},
   sel: null, name: '', dests: [], dest: '', workers: 0, maxWorkers: 8, mem: 0, totalMem: 0, vlists: null,
-  dims: new Set(DIMS.map(d => d[0])), comp: 1, allChunks: false, adv: false,
+  dims: new Set(DIMS.map(d => d[0])), comp: 1, adv: false,
   view: 'setup', // setup | running | done | error | canceled
   page: 'pick',  // pick (1: choose a world) | setup (2: settings, progress, result)
   job: null, loaded: false, javaVer: '', force: false,
@@ -900,7 +900,7 @@ function renderSide() {
       <div class="hint">遊ぶ Java版 と同じバージョンを選んでください。古いバージョンにないブロックやアイテムは、似たものに置き換わります (1.21.1 まで選べます)。</div></div>`
       : `<div class="hint">統合版 は、いつも最新版 (${esc(bedrockTarget() || '—')}) のワールドとして書き出します。</div>`}
     <div class="field"><label for="f-name">変換後のワールド名</label><input class="input" id="f-name" value="${esc(S.name)}" maxlength="80"></div>
-    <div class="field"><label for="f-dest">保存先</label>
+    <div class="field"><label for="f-dest">${S.sel.edition === 'java' ? '保存するアカウント' : '保存先'}</label>
       <select class="input" id="f-dest">${S.dests.length || S.dest ? '' : '<option value="">(選択してください)</option>'}${destOpts}</select>
       <div class="path">${esc(S.dest)}</div>
       ${S.dests.find(d => d.path === S.dest && d.game) ? `<div class="hint">ゲームのワールド一覧にそのまま表示されます。</div>` : ''}
@@ -915,7 +915,10 @@ function renderSide() {
           <div class="seg full" id="f-comp">${COMP.map(([v, l, h]) => `<button data-v="${v}" class="${S.comp === v ? 'on' : ''}" title="${h}">${l}</button>`).join('')}</div>
           <div class="hint">${COMP.find(c => c[0] === S.comp)[2]}</div></div>
         <div class="field"><span class="label">使う CPU スレッド: <b id="w-val">${S.workers}</b> / ${S.maxWorkers}</span>
-          <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}">
+          <div class="memrow">
+            <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}" aria-label="使う CPU スレッド">
+            <span class="numbox"><input type="number" class="input" id="f-workersn" min="1" max="${S.maxWorkers}" step="1" value="${S.workers}" aria-label="使う CPU スレッド">スレッド</span>
+          </div>
           <div class="hint">減らすと変換中も PC を快適に使えます。</div></div>
         <div class="field"><span class="label">メモリの上限: <b id="mem-val">${memLabel()}</b></span>
           <div class="memrow">
@@ -923,8 +926,6 @@ function renderSide() {
             <span class="numbox"><input type="number" class="input" id="f-memn" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="メモリの上限 (GB、0 で制限なし)">GB</span>
           </div>
           <div class="hint">0 にすると制限しません (自動)。少なくすると変換中も他のアプリを快適に使えますが、変換は少し遅くなります。${S.totalMem ? `この PC のメモリは ${fmtGB(S.totalMem / 1024)} GB です。` : ''}</div></div>
-        <label class="switch"><input type="checkbox" id="f-all" ${S.allChunks ? 'checked' : ''}><span class="track"></span>
-          <span class="txt">生成途中のチャンクも変換<small>通常はオフ (ゲームが作りかけの地形を再生成します)</small></span></label>
         ${S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<label class="switch"><input type="checkbox" id="f-gen2"><span class="track"></span>
           <span class="txt">Java版 のサーバーで生成を終わらせてから変換<small>生成途中のチャンクが多いワールド向け (時間がかかります)</small></span></label>` : ''}
       </div>
@@ -972,8 +973,16 @@ function renderSide() {
     savePrefs();
   });
   side.querySelectorAll('#f-comp button').forEach(b => b.onclick = () => { S.comp = +b.dataset.v; savePrefs(); renderSide(); });
-  $('#f-workers').oninput = e => { S.workers = +e.target.value; $('#w-val').textContent = S.workers; savePrefs(); };
-  $('#f-all').onchange = e => { S.allChunks = e.target.checked; savePrefs(); };
+  const workersSet = (v, from) => {
+    S.workers = Math.min(S.maxWorkers, Math.max(1, Math.round(+v || 1)));
+    if (from !== 'r') $('#f-workers').value = S.workers;
+    if (from !== 'n') $('#f-workersn').value = S.workers;
+    $('#w-val').textContent = S.workers;
+    savePrefs();
+  };
+  $('#f-workers').oninput = e => workersSet(e.target.value, 'r');
+  $('#f-workersn').oninput = e => { const v = e.target.value; if (v !== '' && +v >= 1 && +v <= S.maxWorkers) workersSet(v, 'n'); };
+  $('#f-workersn').onchange = e => workersSet(e.target.value);
   // memory limit: the slider and the number box show the same value (GB, 0.5 steps; 0 = no limit)
   const memSet = (gb, from) => {
     gb = Math.min(memMaxGB(), Math.max(0, Math.round((+gb || 0) * 2) / 2));
@@ -1219,7 +1228,7 @@ async function start() {
   const req = {
     source: w.path, target: w.edition === 'java' ? 'bedrock' : 'java', name: S.name.trim() || w.name,
     destRoot: S.dest, dims: DIMS.map(d => d[0]).filter(d => S.dims.has(d)),
-    workers: S.workers, compression: S.comp, allChunks: S.allChunks, memoryMB: S.mem,
+    workers: S.workers, compression: S.comp, allChunks: false, memoryMB: S.mem,
     javaVersion: w.edition === 'bedrock' ? javaTarget() : '',
     replace: replRows().filter(r => r.from.trim() || r.to.trim()).map(r => ({ from: r.from.trim(), to: r.to.trim() })),
     upgradeOld: isOld(w), generate: genOn(w), genOfficial: genOn(w) && !!S.genOfficial, genServers: S.genServers || 0, acceptEula: (isOld(w) || genOn(w)) && !!S.eula,
@@ -1543,7 +1552,7 @@ document.querySelectorAll('#theme-seg button').forEach(b => b.onclick = () => se
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
-  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, allChunks: S.allChunks, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genOfficial: !!S.genOfficial, genServers: S.genServers || 0 })); } catch (e) {}
+  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workers, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, eula: !!S.eula, genOfficial: !!S.genOfficial, genServers: S.genServers || 0 })); } catch (e) {}
 }
 function loadPrefs() {
   let p = null;
@@ -1552,7 +1561,6 @@ function loadPrefs() {
   if (p.workers >= 1 && p.workers <= S.maxWorkers) S.workers = p.workers;
   if (COMP.some(c => c[0] === p.comp)) S.comp = p.comp;
   if (p.mem >= 0 && (!S.totalMem || p.mem < S.totalMem)) S.mem = p.mem;
-  S.allChunks = !!p.allChunks;
   S.eula = !!p.eula;
   S.genOfficial = !!p.genOfficial;
   if ([0, 1, 2].includes(p.genServers)) S.genServers = p.genServers;
