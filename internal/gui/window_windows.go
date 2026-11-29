@@ -118,6 +118,15 @@ func Run() error {
 	bind("mcCheckSpace", app.CheckSpace)
 	bind("mcDeleteGenerated", app.DeleteGenerated)
 	bind("mcPickFolder", func(title, initial string) string { return pickFolder(hwnd, title, initial) })
+	bind("mcExport", func(dir, target, name string) (string, error) {
+		return app.Export(dir, target, name, func(defName, ext string) string {
+			filter := tr("統合版のワールド (*.mcworld)", "Bedrock worlds (*.mcworld)")
+			if ext == "zip" {
+				filter = tr("zip ファイル (*.zip)", "Zip files (*.zip)")
+			}
+			return fileDialog(hwnd, true, tr("ワールドを保存", "Save the world"), downloadsDir(), defName, ext, filter, "*."+ext)
+		})
+	})
 	bind("mcPickWorldFile", func() string {
 		return fileDialog(hwnd, false, tr("変換するワールドのファイルを選択", "Choose the world file to convert"), "", "", "",
 			tr("Minecraft のワールド (*.mcworld, *.zip)", "Minecraft worlds (*.mcworld, *.zip)"), "*.mcworld;*.zip")

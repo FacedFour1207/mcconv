@@ -1582,6 +1582,22 @@ function logLine(l) {
 }
 setInterval(() => { if (S.view === 'running') renderRunning(false); }, 500);
 
+// the "save as a file" status under its button on the result page
+function renderExport(j) {
+  const el = $('#export-status'), b = $('#btn-export');
+  if (!el || !b) return;
+  const x = j.export;
+  b.disabled = !!x && x.state === 'run';
+  if (!x) { el.innerHTML = ''; return; }
+  if (x.state === 'run') {
+    const pct = x.n > 0 ? Math.floor(x.d * 100 / x.n) : 0;
+    el.textContent = t(`保存しています… ${pct}%`, `Saving… ${pct}%`);
+  } else if (x.state === 'done') {
+    el.innerHTML = `${t('保存しました', 'Saved')}: ${esc(x.path)} <button class="linkbtn" id="btn-export-open">${t('場所を開く', 'Show in folder')}</button>`;
+    $('#btn-export-open').onclick = () => mcOpen(x.path);
+  } else el.textContent = x.err || '';
+}
+
 function renderResult() {
   const j = S.job, side = $('#side');
   const st = j.stats || {};
@@ -1603,10 +1619,22 @@ function renderResult() {
       ${st.failed ? `<div class="errbox">${t(`${fmtN(st.failed)} 個のチャンクは変換できませんでした (ログを確認してください)。`, `${fmtN(st.failed)} chunks could not be converted (see the log).`)}</div>` : ''}
       <div class="path">${esc(j.out)}</div>
       <button class="btn primary big" id="btn-open">${icon('folder')}${t('保存先を開く', 'Open the folder')}</button>
+      <button class="btn" id="btn-export">${icon('download')}${j.req.target === 'java' ? t('.zip として保存', 'Save as .zip') : t('.mcworld として保存', 'Save as .mcworld')}</button>
+      <div class="hint" id="export-status" aria-live="polite"></div>
       <button class="btn" id="btn-again">${t('別のワールドを変換する', 'Convert another world')}</button>
       <details class="adv"><summary>${t('ログ', 'Log')}${icon('chev', 'chev')}</summary><div class="inner"><div class="log">${j.log.map(logLine).join('')}</div></div></details>
     </div>`;
     $('#btn-open').onclick = () => mcOpen(j.out);
+    $('#btn-export').onclick = async () => {
+      if (!window.mcExport) return;
+      try {
+        const p = await mcExport(j.out, j.req.target, j.req.name);
+        if (!p) return; // canceled
+        j.export = { path: p, d: 0, n: 0, state: 'run' };
+        renderExport(j);
+      } catch (e) { toast(errText(e), true); }
+    };
+    renderExport(j);
   } else {
     const canceled = S.view === 'canceled', paused = S.view === 'paused';
     const gen = !!j.req.generate;
@@ -1704,6 +1732,9 @@ window.__mc = ev => {
       renderSide();
       if (ev.ok) { toast(t('変換が完了しました', 'Conversion complete')); loadWorlds(); }
       break;
+    case 'pack': if (j && j.export) { j.export.d = ev.d; j.export.n = ev.n; renderExport(j); } break;
+    case 'packed': if (j && j.export) { j.export.state = 'done'; j.export.path = ev.path; renderExport(j); toast(t('ファイルとして保存しました', 'Saved as a file')); } break;
+    case 'packerr': if (j && j.export) { j.export.state = 'err'; j.export.err = ev.m; renderExport(j); } toast(ev.m, true); break;
     case 'versions': S.vlists = ev; showUpdateNotice(); if (S.view === 'setup') renderSide(); break;
     case 'ulog': { const el = $('#ulog'); el.insertAdjacentHTML('beforeend', logLine(ev.m)); el.scrollTop = el.scrollHeight; } break;
   }
