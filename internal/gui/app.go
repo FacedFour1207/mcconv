@@ -281,8 +281,8 @@ func (a *App) Start(r StartRequest) (string, error) {
 		Generate: r.Generate, Upgrade: r.UpgradeOld && !r.Generate}); err != nil && !r.IgnoreSpace {
 		var se *update.SpaceError
 		if errors.As(err, &se) {
-			return "", fmt.Errorf(tr("%s の空き容量が足りません (約 %s 必要、空きは %s)", "Not enough free space on %s (about %s needed, %s free)"),
-				se.Drive, update.FormatBytes(se.Need), update.FormatBytes(se.Free))
+			return "", fmt.Errorf(tr("空き容量が不足しています (予想必要容量：%s　空き容量：%s)", "Not enough free space (estimated need: %s, free: %s)"),
+				update.FormatBytes(se.Need), update.FormatBytes(se.Free))
 		}
 		return "", err
 	}
