@@ -636,6 +636,24 @@ function fmtAgo(ms) {
   if (s < 86400 * 30) return Math.floor(s / 86400) + ' 日前';
   const d = new Date(ms); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
+// The remaining time changes at most every 5 s, follows the new estimate
+// smoothly and is rounded (5 s steps under a minute, 30 s under 10 minutes,
+// whole minutes above), so it does not jump around.
+function etaText(j, phase, raw) {
+  const e = j.eta && j.eta.phase === phase ? j.eta : (j.eta = { phase, v: NaN, at: 0 });
+  const now = performance.now();
+  if (isFinite(raw) && raw >= 0 && now - e.at >= 5000) {
+    e.v = isFinite(e.v) ? e.v * 0.6 + raw * 0.4 : raw;
+    e.at = now;
+  } else if (isFinite(e.v)) {
+    e.v = Math.max(0, e.v - (now - (e.tick || now)) / 1000); // count down between updates
+  }
+  e.tick = now;
+  if (!isFinite(e.v)) return '—';
+  const step = e.v < 60 ? 5 : e.v < 600 ? 30 : 60;
+  const v = Math.max(step, Math.round(e.v / step) * step);
+  return v >= 600 && v < 3600 ? `${Math.round(v / 60)}分` : fmtDur(v);
+}
 function fmtDur(sec) {
   if (!isFinite(sec) || sec < 0) return '—';
   sec = Math.round(sec);
@@ -899,14 +917,12 @@ function renderSide() {
         <div class="field"><span class="label">使う CPU スレッド: <b id="w-val">${S.workers}</b> / ${S.maxWorkers}</span>
           <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}">
           <div class="hint">減らすと変換中も PC を快適に使えます。</div></div>
-        <div class="field"><span class="label">メモリの上限</span>
-          <label class="switch"><input type="checkbox" id="f-memon" ${S.mem > 0 ? 'checked' : ''}><span class="track"></span>
-            <span class="txt">上限を決める<small>オフのときは制限しません (自動)</small></span></label>
-          <div class="memrow" id="memrow" ${S.mem > 0 ? '' : 'style="display:none"'}>
-            <input type="range" id="f-memr" min="1" max="${memMaxGB()}" step="0.5" value="${memGB()}" aria-label="メモリの上限 (GB)">
-            <span class="numbox"><input type="number" class="input" id="f-memn" min="1" max="${memMaxGB()}" step="0.5" value="${memGB()}" aria-label="メモリの上限 (GB)">GB</span>
+        <div class="field"><span class="label">メモリの上限: <b id="mem-val">${memLabel()}</b></span>
+          <div class="memrow">
+            <input type="range" id="f-memr" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="メモリの上限 (GB、0 で制限なし)">
+            <span class="numbox"><input type="number" class="input" id="f-memn" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="メモリの上限 (GB、0 で制限なし)">GB</span>
           </div>
-          <div class="hint">少なくすると変換中も他のアプリを快適に使えますが、変換は少し遅くなります。${S.totalMem ? `この PC のメモリは ${fmtGB(S.totalMem / 1024)} GB です。` : ''}</div></div>
+          <div class="hint">0 にすると制限しません (自動)。少なくすると変換中も他のアプリを快適に使えますが、変換は少し遅くなります。${S.totalMem ? `この PC のメモリは ${fmtGB(S.totalMem / 1024)} GB です。` : ''}</div></div>
         <label class="switch"><input type="checkbox" id="f-all" ${S.allChunks ? 'checked' : ''}><span class="track"></span>
           <span class="txt">生成途中のチャンクも変換<small>通常はオフ (ゲームが作りかけの地形を再生成します)</small></span></label>
         ${S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<label class="switch"><input type="checkbox" id="f-gen2"><span class="track"></span>
@@ -958,20 +974,17 @@ function renderSide() {
   side.querySelectorAll('#f-comp button').forEach(b => b.onclick = () => { S.comp = +b.dataset.v; savePrefs(); renderSide(); });
   $('#f-workers').oninput = e => { S.workers = +e.target.value; $('#w-val').textContent = S.workers; savePrefs(); };
   $('#f-all').onchange = e => { S.allChunks = e.target.checked; savePrefs(); };
-  // memory limit: the slider and the number box show the same value (GB, 0.5 steps)
+  // memory limit: the slider and the number box show the same value (GB, 0.5 steps; 0 = no limit)
   const memSet = (gb, from) => {
-    gb = Math.min(memMaxGB(), Math.max(1, Math.round((+gb || 1) * 2) / 2));
+    gb = Math.min(memMaxGB(), Math.max(0, Math.round((+gb || 0) * 2) / 2));
     S.mem = Math.round(gb * 1024);
     if (from !== 'r') $('#f-memr').value = gb;
     if (from !== 'n') $('#f-memn').value = gb;
+    $('#mem-val').textContent = memLabel();
     savePrefs();
   };
-  $('#f-memon').onchange = e => {
-    $('#memrow').style.display = e.target.checked ? '' : 'none';
-    if (e.target.checked) memSet(memGB()); else { S.mem = 0; savePrefs(); }
-  };
   $('#f-memr').oninput = e => memSet(e.target.value, 'r');
-  $('#f-memn').oninput = e => { if (e.target.value !== '' && +e.target.value >= 1 && +e.target.value <= memMaxGB()) memSet(e.target.value, 'n'); };
+  $('#f-memn').oninput = e => { const v = e.target.value; if (v !== '' && +v >= 0 && +v <= memMaxGB()) memSet(v, 'n'); };
   $('#f-memn').onchange = e => memSet(e.target.value); // tidy up a value out of range when the box is left
   $('#btn-start').onclick = start;
 }
@@ -1282,7 +1295,7 @@ function renderRunning(full) {
   $('#st-done').previousElementSibling.textContent = gen ? '生成したチャンク' : '変換済みチャンク';
   $('#st-rate').innerHTML = rate ? `${fmtN(Math.round(rate))} <small>チャンク/秒</small>` : '— <small>チャンク/秒</small>';
   $('#st-el').textContent = fmtDur(elapsed);
-  $('#st-eta').textContent = pct == null || isNaN(eta) ? '—' : fmtDur(eta);
+  $('#st-eta').textContent = pct == null ? '—' : etaText(j, gen ? 'g' : 'c', eta);
 }
 /* ---------- the steps of a job (shown as a checklist) ---------- */
 const STEP_LIST = [
@@ -1454,7 +1467,7 @@ window.__mc = ev => {
       break;
     case 'p': if (!j) break;
       { const now = performance.now();
-        j.samples.push([now, ev.d]); while (j.samples.length > 2 && now - j.samples[0][0] > 5000) j.samples.shift();
+        j.samples.push([now, ev.d]); while (j.samples.length > 2 && now - j.samples[0][0] > 15000) j.samples.shift();
         const a = j.samples[0], b = j.samples[j.samples.length - 1];
         if (b[0] - a[0] > 300) j.rate = (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
         j.done = ev.d; j.total = ev.n;
@@ -1551,8 +1564,7 @@ function loadPrefs() {
 }
 // memory limit in GB: up to 90 % of the installed memory
 function memMaxGB() { return S.totalMem ? Math.max(1, Math.floor(S.totalMem * 0.9 / 1024 * 2) / 2) : 64; }
-// the limit shown when it is turned on (8 GB if nothing was chosen)
-function memGB() { return S.mem > 0 ? Math.min(memMaxGB(), Math.round(S.mem / 1024 * 2) / 2) : Math.min(8, memMaxGB()); }
+function memLabel() { return S.mem > 0 ? `${fmtGB(S.mem / 1024)} GB まで` : '制限なし'; }
 function fmtGB(v) { return (Math.round(v * 10) / 10).toString(); }
 
 $('#btn-update').onclick = async () => {
