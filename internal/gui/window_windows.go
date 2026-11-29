@@ -28,6 +28,7 @@ var (
 	procSetDpiCtx       = user32.NewProc("SetProcessDpiAwarenessContext")
 	procGetDpiForSys    = user32.NewProc("GetDpiForSystem")
 	procMessageBox      = user32.NewProc("MessageBoxW")
+	procUILanguage      = syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage")
 	procLoadImage       = user32.NewProc("LoadImageW")
 	procSendMessage     = user32.NewProc("SendMessageW")
 	procDwmSetAttr      = dwmapi.NewProc("DwmSetWindowAttribute")
@@ -47,18 +48,37 @@ func Run() error {
 		scale = float64(dpi) / 96
 	}
 	dataPath := filepath.Join(os.Getenv("LOCALAPPDATA"), "mcconv", "webview")
+	// the page chooses its language later; the title follows the saved choice,
+	// else the Windows display language
+	store := openUIStore(filepath.Join(os.Getenv("LOCALAPPDATA"), "mcconv", "settings.json"))
+	lid, _, _ := procUILanguage.Call()
+	ja := lid&0x3ff == 0x11 // LANG_JAPANESE
+	switch store.get("mcconv.lang") {
+	case "ja":
+		ja = true
+	case "en":
+		ja = false
+	}
+	uiEnglish.Store(!ja)
+	title := "mcconv — Java ⇄ Bedrock world converter"
+	if ja {
+		title = "mcconv — Java ⇄ 統合版 ワールド変換"
+	}
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		DataPath:  dataPath,
 		AutoFocus: true,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "mcconv — Java ⇄ 統合版 ワールド変換",
+			Title:  title,
 			Width:  uint(1200 * scale),
 			Height: uint(820 * scale),
 			Center: true,
 		},
 	})
 	if w == nil {
-		msg := "WebView2 ランタイムを起動できませんでした。\nMicrosoft Edge WebView2 ランタイムをインストールしてください。\n\nコマンドラインでは mcconv <入力> <出力> で変換できます。"
+		msg := "Could not start the WebView2 runtime.\nPlease install the Microsoft Edge WebView2 runtime.\n\nOn the command line: mcconv <input> <output>"
+		if ja {
+			msg = "WebView2 ランタイムを起動できませんでした。\nMicrosoft Edge WebView2 ランタイムをインストールしてください。\n\nコマンドラインでは mcconv <入力> <出力> で変換できます。"
+		}
 		t, _ := syscall.UTF16PtrFromString(msg)
 		c, _ := syscall.UTF16PtrFromString("mcconv")
 		procMessageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), 0x10)
@@ -99,8 +119,8 @@ func Run() error {
 	bind("mcOpen", openInExplorer)
 	bind("mcOpenEULA", func() error { return exec.Command("explorer.exe", eulaURL).Start() })
 	bind("mcSetDark", func(dark bool) { setDarkTitleBar(hwnd, dark) })
-	store := openUIStore(filepath.Join(os.Getenv("LOCALAPPDATA"), "mcconv", "settings.json"))
 	bind("mcStoreSet", store.Set)
+	bind("mcSetLang", app.SetLang)
 	w.SetHtml(store.inject(indexHTML))
 	w.Run()
 	app.shutdown()

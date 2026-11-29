@@ -62,17 +62,29 @@ func (a *App) BlockIDs() (map[string][]BlockInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	lang := javaLangJA()
+	en := uiEnglish.Load()
+	var lang map[string]string
+	if !en {
+		lang = javaLangJA()
+	}
+	name := func(javaID string) string {
+		if en {
+			return englishName(javaID)
+		}
+		return javaName(lang, javaID)
+	}
 	var java, bedrock []BlockInfo
 	for _, n := range t.JavaBlockNames() {
-		java = append(java, BlockInfo{ID: short(n), Name: javaName(lang, n)})
+		java = append(java, BlockInfo{ID: short(n), Name: name(n)})
 	}
 	for _, n := range t.BedrockBlockNames() {
 		bi := BlockInfo{ID: short(n)}
 		if j, ok := t.JavaOfBedrock(n); ok {
-			bi.Name = javaName(lang, j)
+			bi.Name = name(j)
 		} else if t.HasJavaBlock(n) {
-			bi.Name = javaName(lang, n)
+			bi.Name = name(n)
+		} else if en {
+			bi.Name = englishName(n)
 		} else {
 			bi.Name = bedrockOnlyJA[short(n)]
 		}
@@ -95,8 +107,8 @@ func (a *App) CheckReplace(target string, rows []ReplaceRow) (ReplaceCheck, erro
 		return ReplaceCheck{}, err
 	}
 	toBedrock := target == "bedrock"
-	srcEd, dstEd := "Java版", "統合版"
-	srcKind, dstKind := "MOD", "アドオン"
+	srcEd, dstEd := tr("Java版", "Java"), tr("統合版", "Bedrock")
+	srcKind, dstKind := tr("MOD", "mod"), tr("アドオン", "add-on")
 	if !toBedrock {
 		srcEd, dstEd = dstEd, srcEd
 		srcKind, dstKind = dstKind, srcKind
@@ -108,35 +120,35 @@ func (a *App) CheckReplace(target string, rows []ReplaceRow) (ReplaceCheck, erro
 		switch {
 		case from == "" && to == "":
 		case from == "" || to == "":
-			out.Errors[i] = "元のブロックと置き換え先の両方を入力してください"
+			out.Errors[i] = tr("元のブロックと置き換え先の両方を入力してください", "Enter both the source block and the replacement")
 		case seen[from]:
-			out.Errors[i] = fmt.Sprintf("「%s」は上の行でも指定しています", short(from))
+			out.Errors[i] = fmt.Sprintf(tr("「%s」は上の行でも指定しています", "\"%s\" is already used in a row above"), short(from))
 		case strings.Contains(from, "["):
-			out.Errors[i] = "状態 ([…]) は置き換え先にだけ書けます"
+			out.Errors[i] = tr("状態 ([…]) は置き換え先にだけ書けます", "States ([…]) can only be written for the replacement")
 		default:
 			if err := convert.CheckTarget(to); err != nil {
 				if convert.IsCustom(to) {
-					out.Errors[i] = "状態は [名前=値,名前=値] の形で書いてください (例: [stage=1])"
+					out.Errors[i] = tr("状態は [名前=値,名前=値] の形で書いてください (例: [stage=1])", "Write states as [name=value,name=value] (e.g. [stage=1])")
 				} else {
-					out.Errors[i] = fmt.Sprintf("状態 ([…]) は %s のブロックにだけ書けます。標準のブロックは元のブロックから引き継ぎます", dstKind)
+					out.Errors[i] = fmt.Sprintf(tr("状態 ([…]) は %s のブロックにだけ書けます。標準のブロックは元のブロックから引き継ぎます", "States ([…]) can only be written for %s blocks; standard blocks take them from the source block"), dstKind)
 				}
 				break
 			}
 			badFrom, badTo := convert.ReplaceProblem(t, toBedrock, from, to)
 			if badFrom {
-				out.Errors[i] = fmt.Sprintf("「%s」は %s のブロックIDではありません", short(from), srcEd)
+				out.Errors[i] = fmt.Sprintf(tr("「%s」は %s のブロックIDではありません", "\"%s\" is not a %s block id"), short(from), srcEd)
 			} else if badTo {
-				out.Errors[i] = fmt.Sprintf("「%s」は %s のブロックIDではありません", short(to), dstEd)
+				out.Errors[i] = fmt.Sprintf(tr("「%s」は %s のブロックIDではありません", "\"%s\" is not a %s block id"), short(to), dstEd)
 			}
 		}
 		if out.Errors[i] == "" && from != "" && to != "" {
 			var w []string
 			if convert.IsCustom(from) {
-				w = append(w, fmt.Sprintf("「%s」は標準のブロックではないので、%s のブロックとして扱います。", from, srcKind))
+				w = append(w, fmt.Sprintf(tr("「%s」は標準のブロックではないので、%s のブロックとして扱います。", "\"%s\" is not a standard block, so it is read as a %s block."), from, srcKind))
 			}
 			if convert.IsCustom(to) {
 				id, _, _ := strings.Cut(to, "[")
-				w = append(w, fmt.Sprintf("「%s」は標準のブロックではないので、%s のブロックとしてそのまま書き込みます。その %s が入っていないと正しく表示されません。", id, dstKind, dstKind))
+				w = append(w, fmt.Sprintf(tr("「%s」は標準のブロックではないので、%s のブロックとしてそのまま書き込みます。その %s が入っていないと正しく表示されません。", "\"%s\" is not a standard block, so it is written as a %s block as it is. It shows correctly only with that %s installed."), id, dstKind, dstKind))
 			}
 			out.Warnings[i] = strings.Join(w, " ")
 		}
@@ -173,7 +185,7 @@ func (a *App) replaceArg(target string, rows []ReplaceRow) (string, error) {
 	var parts []string
 	for i, r := range rows {
 		if m := chk.Errors[i]; m != "" {
-			return "", fmt.Errorf("ブロックの置き換え %d 行目: %s", i+1, m)
+			return "", fmt.Errorf(tr("ブロックの置き換え %d 行目: %s", "Block replacement row %d: %s"), i+1, m)
 		}
 		if from, to := normID(r.From), normID(r.To); from != "" {
 			parts = append(parts, from+"="+to)

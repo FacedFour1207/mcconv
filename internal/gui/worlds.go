@@ -77,7 +77,15 @@ func listWorlds() (javaWorlds, bedrockWorlds []WorldInfo) {
 	return
 }
 
-var gameModes = map[int64]string{0: "サバイバル", 1: "クリエイティブ", 2: "アドベンチャー", 3: "スペクテイター", 6: "スペクテイター"}
+var gameModes = map[int64][2]string{0: {"サバイバル", "Survival"}, 1: {"クリエイティブ", "Creative"}, 2: {"アドベンチャー", "Adventure"}, 3: {"スペクテイター", "Spectator"}, 6: {"スペクテイター", "Spectator"}}
+
+func gameMode(gt int64) string {
+	m, ok := gameModes[gt]
+	if !ok {
+		return ""
+	}
+	return tr(m[0], m[1])
+}
 
 // inspectWorld reads the summary of a world folder.
 func inspectWorld(dir string) (*WorldInfo, error) {
@@ -108,9 +116,9 @@ func inspectWorld(dir string) (*WorldInfo, error) {
 			w.LastPlayed = t
 		}
 		gt, _ := data.Number("GameType")
-		w.Mode = gameModes[gt]
+		w.Mode = gameMode(gt)
 		if h, ok := data.Number("hardcore"); ok && h != 0 {
-			w.Mode = "ハードコア"
+			w.Mode = tr("ハードコア", "Hardcore")
 		}
 		w.Icon = dataURL(filepath.Join(dir, "icon.png"), "image/png")
 	} else {
@@ -122,7 +130,7 @@ func inspectWorld(dir string) (*WorldInfo, error) {
 				w.LastPlayed = t * 1000
 			}
 			gt, _ := root.Number("GameType")
-			w.Mode = gameModes[gt]
+			w.Mode = gameMode(gt)
 			if l, ok := root.List("lastOpenedWithVersion"); ok {
 				var parts []string
 				for i, v := range l.Items {
@@ -174,7 +182,7 @@ func destinations(target string) []Destination {
 	out := []Destination{}
 	if target == "java" {
 		if st, err := os.Stat(javaSavesDir()); err == nil && st.IsDir() {
-			out = append(out, Destination{Path: javaSavesDir(), Label: "Java版 のワールド (.minecraft\\saves)", Game: true})
+			out = append(out, Destination{Path: javaSavesDir(), Label: tr("Java版 のワールド (.minecraft\\saves)", "Java worlds (.minecraft\\saves)"), Game: true})
 		}
 		return out
 	}
@@ -204,14 +212,14 @@ func destinations(target string) []Destination {
 		}
 		// The account name (gamertag) is not stored on the PC, so profiles
 		// are told apart by their most recent world.
-		label := "統合版"
+		label := tr("統合版", "Bedrock")
 		if strings.Contains(dir, "Packages") {
-			label += " (旧 UWP 版)"
+			label += tr(" (旧 UWP 版)", " (old UWP version)")
 		}
 		if n > 0 {
-			label += fmt.Sprintf(" — 最近のワールド「%s」(%d/%d) ほか、全 %d 個", recent, newest.Month(), newest.Day(), n)
+			label += fmt.Sprintf(tr(" — 最近のワールド「%s」(%d/%d) ほか、全 %d 個", " — recent world \"%s\" (%d/%d), %d in all"), recent, newest.Month(), newest.Day(), n)
 		} else {
-			label += " — ワールドなし"
+			label += tr(" — ワールドなし", " — no worlds")
 		}
 		cs = append(cs, cand{Destination{Path: dir, Label: label, Game: true}, newest, n})
 	}

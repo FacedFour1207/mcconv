@@ -87,7 +87,7 @@ func (a *App) versions() Versions {
 
 // tablesSummary reports which translation tables conversions will use.
 func (a *App) tablesSummary() {
-	src, name := translate.BuiltinTables(), "内蔵データ"
+	src, name := translate.BuiltinTables(), tr("内蔵データ", "built in")
 	if p := filepath.Join(a.dataDir, "tables.json.gz"); fileExists(p) {
 		if b, err := os.ReadFile(p); err == nil {
 			src, name = b, "mcconv-data\tables.json.gz"
@@ -108,13 +108,13 @@ func (a *App) SaveVersions(v Versions) error {
 		return err
 	}
 	if v.JavaDataVersion <= 0 || strings.TrimSpace(v.JavaName) == "" {
-		return errors.New("Java のバージョンを入力してください")
+		return errors.New(tr("Java のバージョンを入力してください", "Enter the Java version"))
 	}
 	var bv []int32
 	for _, p := range strings.Split(strings.TrimSpace(v.BedrockVersion), ".") {
 		n, err := strconv.Atoi(strings.TrimSpace(p))
 		if err != nil || n < 0 {
-			return fmt.Errorf("統合版のバージョン %q は 1.26.52.3 の形式で入力してください", v.BedrockVersion)
+			return fmt.Errorf(tr("統合版のバージョン %q は 1.26.52.3 の形式で入力してください", "Enter the Bedrock version %q like 1.26.52.3"), v.BedrockVersion)
 		}
 		bv = append(bv, int32(n))
 	}
@@ -148,7 +148,7 @@ func (a *App) Worlds() map[string][]WorldInfo {
 func (a *App) Inspect(dir string) (*WorldInfo, error) {
 	w, err := inspectWorld(dir)
 	if err != nil {
-		return nil, errors.New("このフォルダは Minecraft のワールドではありません (level.dat がありません)")
+		return nil, errors.New(tr("このフォルダは Minecraft のワールドではありません (level.dat がありません)", "This folder is not a Minecraft world (there is no level.dat)"))
 	}
 	go func() { a.emit(map[string]any{"t": "size", "path": w.Path, "size": dirSize(w.Path)}) }()
 	return w, nil
@@ -191,16 +191,16 @@ func (a *App) Start(r StartRequest) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.job != nil {
-		return "", errors.New("別の処理を実行中です")
+		return "", errors.New(tr("別の処理を実行中です", "Something else is running"))
 	}
 	if r.Source == "" {
-		return "", errors.New("変換するワールドを選んでください")
+		return "", errors.New(tr("変換するワールドを選んでください", "Choose a world to convert"))
 	}
 	if r.DestRoot == "" {
-		return "", errors.New("保存先を選んでください")
+		return "", errors.New(tr("保存先を選んでください", "Choose where to save"))
 	}
 	if len(r.Dims) == 0 {
-		return "", errors.New("ディメンションを 1 つ以上選んでください")
+		return "", errors.New(tr("ディメンションを 1 つ以上選んでください", "Choose at least one dimension"))
 	}
 	name := strings.TrimSpace(r.Name)
 	if name == "" {
@@ -211,7 +211,7 @@ func (a *App) Start(r StartRequest) (string, error) {
 		return "", err
 	}
 	if abs, _ := filepath.Abs(r.Source); strings.EqualFold(abs, out) {
-		return "", errors.New("入力と出力が同じフォルダです")
+		return "", errors.New(tr("入力と出力が同じフォルダです", "The input and output are the same folder"))
 	}
 	args := []string{"-progress-json", "-v", "-to", r.Target, "-dims", strings.Join(r.Dims, ","),
 		"-compression", strconv.Itoa(r.Compression), "-name", name, "-data", a.dataDir}
@@ -236,7 +236,7 @@ func (a *App) Start(r StartRequest) (string, error) {
 	}
 	if r.UpgradeOld || r.Generate {
 		if !r.AcceptEULA {
-			return "", errors.New("公式サーバーを使うには、Minecraft の利用規約 (EULA) への同意が必要です")
+			return "", errors.New(tr("公式サーバーを使うには、Minecraft の利用規約 (EULA) への同意が必要です", "Running the server needs your acceptance of the Minecraft EULA"))
 		}
 		if r.UpgradeOld {
 			args = append(args, "-upgrade-old")
@@ -265,7 +265,7 @@ func (a *App) UpdateData() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.job != nil {
-		return errors.New("別の処理を実行中です")
+		return errors.New(tr("別の処理を実行中です", "Something else is running"))
 	}
 	return a.run(&job{}, []string{"update-data", "-data", a.dataDir}, true)
 }
@@ -415,7 +415,7 @@ func outputDir(root, target, name string) (string, error) {
 		return "", err
 	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return "", fmt.Errorf("保存先 %s が見つかりません", root)
+		return "", fmt.Errorf(tr("保存先 %s が見つかりません", "The folder %s was not found"), root)
 	}
 	if target == "bedrock" && filepath.Base(root) == "minecraftWorlds" {
 		// the game names world folders with random ids

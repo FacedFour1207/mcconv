@@ -32,6 +32,13 @@ func openUIStore(path string) *uiStore {
 	return s
 }
 
+// get returns a saved value ("" if there is none).
+func (s *uiStore) get(key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m[key]
+}
+
 // inject puts the saved values into the page.
 func (s *uiStore) inject(html string) string {
 	s.mu.Lock()

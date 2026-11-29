@@ -60,14 +60,14 @@ func (a *App) DeleteGenerated(path string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.job != nil {
-		return errors.New("変換中は消せません")
+		return errors.New(tr("変換中は消せません", "It cannot be deleted while converting"))
 	}
 	dir := update.GenerateDir(path)
 	if !fileExists(filepath.Join(dir, update.GenerateStateFile)) {
-		return errors.New("生成したコピーが見つかりません")
+		return errors.New(tr("生成したコピーが見つかりません", "The generated copy was not found"))
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return errors.New("生成したコピーを消せませんでした: " + err.Error())
+		return errors.New(tr("生成したコピーを消せませんでした: ", "The generated copy could not be deleted: ") + err.Error())
 	}
 	return nil
 }

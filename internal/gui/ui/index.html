@@ -419,7 +419,8 @@ select.input option:disabled { color: var(--text-3); }
 .toasts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 20; align-items: center; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 13px; box-shadow: var(--shadow-lg); animation: rise .25s ease both; max-width: 560px; }
 .toast.err { background: var(--danger); color: #fff; }
-.seg.icons { padding: 3px; }
+.seg.icons, .seg.langs { padding: 3px; }
+.seg.langs button { padding: 6px 9px; font-size: 12px; font-weight: 650; }
 .seg.icons button { padding: 6px 9px; }
 .seg.icons .icon { width: 17px; height: 17px; }
 .pill.notice { cursor: pointer; border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
@@ -544,38 +545,42 @@ main .panel { animation: rise .25s ease both; }
     </svg>
     <div class="brand">
       <h1>mcconv</h1>
-      <p>Java版 ⇄ 統合版 ワールド変換</p>
+      <p data-en="Java ⇄ Bedrock world converter">Java版 ⇄ 統合版 ワールド変換</p>
     </div>
     <div class="spacer"></div>
-    <span class="pill notice" id="pill-update" style="display:none" title="設定を開く"></span>
-    <div class="seg icons" id="theme-seg" role="group" aria-label="テーマ">
-      <button data-v="system" title="システムに合わせる" aria-label="システムに合わせる"><svg class="icon"><use href="#i-monitor"/></svg></button>
-      <button data-v="light" title="ライト" aria-label="ライト"><svg class="icon"><use href="#i-sun"/></svg></button>
-      <button data-v="dark" title="ダーク" aria-label="ダーク"><svg class="icon"><use href="#i-moon"/></svg></button>
+    <span class="pill notice" id="pill-update" style="display:none" title="設定を開く" data-en-title="Open the settings"></span>
+    <div class="seg langs" id="lang-seg" role="group" aria-label="言語 / Language">
+      <button data-v="ja" title="日本語">日本語</button>
+      <button data-v="en" title="English">EN</button>
     </div>
-    <button class="icon-btn" id="btn-settings" title="設定"><svg class="icon"><use href="#i-gear"/></svg></button>
+    <div class="seg icons" id="theme-seg" role="group" aria-label="テーマ" data-en-aria-label="Theme">
+      <button data-v="system" title="システムに合わせる" aria-label="システムに合わせる" data-en-title="Follow the system" data-en-aria-label="Follow the system"><svg class="icon"><use href="#i-monitor"/></svg></button>
+      <button data-v="light" title="ライト" aria-label="ライト" data-en-title="Light" data-en-aria-label="Light"><svg class="icon"><use href="#i-sun"/></svg></button>
+      <button data-v="dark" title="ダーク" aria-label="ダーク" data-en-title="Dark" data-en-aria-label="Dark"><svg class="icon"><use href="#i-moon"/></svg></button>
+    </div>
+    <button class="icon-btn" id="btn-settings" title="設定" data-en-title="Settings"><svg class="icon"><use href="#i-gear"/></svg></button>
   </header>
 
   <main data-page="pick">
-    <button class="btn back" id="btn-back" title="ワールドの一覧に戻る"><svg class="icon"><use href="#i-back"/></svg>ワールドを選び直す</button>
+    <button class="btn back" id="btn-back" title="ワールドの一覧に戻る" data-en-title="Back to the world list"><svg class="icon"><use href="#i-back"/></svg><span data-en="Choose another world">ワールドを選び直す</span></button>
     <!-- world picker -->
     <section class="panel" id="picker">
       <div class="panel-head">
         <div class="step">1</div>
         <div>
-          <h2>変換するワールドを選ぶ</h2>
-          <div class="sub">ワールドをクリックすると、次の画面で変換の設定をします</div>
+          <h2 data-en="Choose a world to convert">変換するワールドを選ぶ</h2>
+          <div class="sub" data-en="Click a world to set up the conversion on the next page">ワールドをクリックすると、次の画面で変換の設定をします</div>
         </div>
         <div class="spacer"></div>
-        <button class="btn ghost" id="btn-reload" title="再読み込み"><svg class="icon"><use href="#i-refresh"/></svg></button>
+        <button class="btn ghost" id="btn-reload" title="再読み込み" data-en-title="Reload"><svg class="icon"><use href="#i-refresh"/></svg></button>
       </div>
       <div class="toolbar">
         <div class="seg" id="tabs">
-          <button data-tab="java" class="on"><span class="dot java"></span>Java版 <span class="count" id="cnt-java">0</span></button>
-          <button data-tab="bedrock"><span class="dot bedrock"></span>統合版 <span class="count" id="cnt-bedrock">0</span></button>
+          <button data-tab="java" class="on"><span class="dot java"></span><span data-en="Java">Java版</span> <span class="count" id="cnt-java">0</span></button>
+          <button data-tab="bedrock"><span class="dot bedrock"></span><span data-en="Bedrock">統合版</span> <span class="count" id="cnt-bedrock">0</span></button>
         </div>
-        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="q" placeholder="ワールドを検索"></label>
-        <button class="btn" id="btn-pick"><svg class="icon"><use href="#i-folder"/></svg>フォルダから開く</button>
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="q" placeholder="ワールドを検索" data-en-placeholder="Search worlds"></label>
+        <button class="btn" id="btn-pick"><svg class="icon"><use href="#i-folder"/></svg><span data-en="Open a folder">フォルダから開く</span></button>
       </div>
       <div class="worlds"><div class="grid" id="grid"></div></div>
     </section>
@@ -584,7 +589,7 @@ main .panel { animation: rise .25s ease both; }
     <section class="panel side">
       <div class="panel-head">
         <div class="step">2</div>
-        <div><h2 id="side-title">変換の設定</h2><div class="sub" id="side-sub">ワールドを選ぶと設定できます</div></div>
+        <div><h2 id="side-title">変換の設定</h2><div class="sub" id="side-sub"></div></div>
       </div>
       <div class="side-body" id="side"></div>
     </section>
@@ -594,27 +599,27 @@ main .panel { animation: rise .25s ease both; }
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer">
   <div class="drawer-head">
-    <h2>設定</h2><div class="spacer"></div>
+    <h2 data-en="Settings">設定</h2><div class="spacer"></div>
     <button class="icon-btn" id="btn-close"><svg class="icon"><use href="#i-x"/></svg></button>
   </div>
   <div class="drawer-body">
     <div class="section">
-      <h3><svg class="icon"><use href="#i-download"/></svg>ゲームのアップデートに対応</h3>
-      <div class="hint">インターネットから最新のブロック対応表 (GeyserMC) をダウンロードし、インストールされている Java版 から同じバージョンのブロック情報を読み込みます。マインクラフトのアップデート後に押してください (Java版 はランチャーで一度起動しておく必要があります)。</div>
-      <div class="kv"><span>変換テーブル</span><b id="t-src">読み込み中…</b></div>
-      <div class="kv"><span>対応バージョン</span><b id="t-ver">—</b></div>
-      <button class="btn" id="btn-update"><svg class="icon"><use href="#i-refresh"/></svg>インストール済みのゲームから更新</button>
+      <h3><svg class="icon"><use href="#i-download"/></svg><span data-en="After a game update">ゲームのアップデートに対応</span></h3>
+      <div class="hint" data-en="Downloads the newest block mappings (GeyserMC) and reads the block data of the same version from the installed Java Edition. Use it after a Minecraft update (start Java Edition once in the launcher first).">インターネットから最新のブロック対応表 (GeyserMC) をダウンロードし、インストールされている Java版 から同じバージョンのブロック情報を読み込みます。マインクラフトのアップデート後に押してください (Java版 はランチャーで一度起動しておく必要があります)。</div>
+      <div class="kv"><span data-en="Tables">変換テーブル</span><b id="t-src" data-en="Loading…">読み込み中…</b></div>
+      <div class="kv"><span data-en="Versions">対応バージョン</span><b id="t-ver">—</b></div>
+      <button class="btn" id="btn-update"><svg class="icon"><use href="#i-refresh"/></svg><span data-en="Update from the installed games">インストール済みのゲームから更新</span></button>
       <div class="log" id="ulog" style="display:none"></div>
     </div>
     <div class="section">
-      <h3><svg class="icon"><use href="#i-folder"/></svg>データフォルダ</h3>
+      <h3><svg class="icon"><use href="#i-folder"/></svg><span data-en="Data folder">データフォルダ</span></h3>
       <div class="path" id="s-data"></div>
-      <div class="hint">overrides.json (独自の ID 対応表)・tables.json.gz (更新した変換テーブル) がここに保存されます。</div>
-      <button class="btn" id="btn-data">フォルダを開く</button>
+      <div class="hint" data-en="overrides.json (your own id mappings) and tables.json.gz (updated tables) are kept here.">overrides.json (独自の ID 対応表)・tables.json.gz (更新した変換テーブル) がここに保存されます。</div>
+      <button class="btn" id="btn-data" data-en="Open the folder">フォルダを開く</button>
     </div>
     <div class="section">
-      <h3><svg class="icon"><use href="#i-info"/></svg>このアプリについて</h3>
-      <div class="licenses">
+      <h3><svg class="icon"><use href="#i-info"/></svg><span data-en="About">このアプリについて</span></h3>
+      <div class="licenses" data-en="Block, item and biome mappings: GeyserMC/mappings (MIT), pmmp/BedrockData (CC0), BedrockBlockUpgradeSchema (CC0).&lt;br&gt;Libraries: klauspost/compress (BSD-3-Clause), go-webview2 (MIT), go-winloader (ISC), WebView2 SDK (BSD-3-Clause), golang.org/x/sys (BSD-3-Clause). See THIRD_PARTY_NOTICES.md.&lt;br&gt;Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.">
         ブロック・アイテム・バイオームの対応表: GeyserMC/mappings (MIT)、pmmp/BedrockData (CC0)、BedrockBlockUpgradeSchema (CC0)。<br>
         使用ライブラリ: klauspost/compress (BSD-3-Clause), go-webview2 (MIT), go-winloader (ISC), WebView2 SDK (BSD-3-Clause), golang.org/x/sys (BSD-3-Clause)。詳細は THIRD_PARTY_NOTICES.md を参照してください。<br>
         Minecraft 公式の製品ではありません。Mojang / Microsoft とは関係ありません。
@@ -628,9 +633,34 @@ main .panel { animation: rise .25s ease both; }
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = (id, cls = '') => `<svg class="icon ${cls}"><use href="#i-${id}"/></svg>`;
-const ED = { java: 'Java版', bedrock: '統合版' };
-const DIMS = [['overworld', 'オーバーワールド'], ['nether', 'ネザー'], ['end', 'エンド']];
-const COMP = [[0, '無圧縮', '最速・容量大'], [1, '標準', 'おすすめ'], [6, '高圧縮', '小さい・遅い']];
+/* ---------- language: Japanese or English ---------- */
+// LANG is 'ja' or 'en'; t(ja, en) picks the text. The first time it follows
+// the Windows display language, then the choice is kept with the settings.
+let LANG = (() => {
+  try { const v = mcStorage.getItem('mcconv.lang'); if (v === 'ja' || v === 'en') return v; } catch (e) {}
+  return /^ja\b/i.test(navigator.language || '') ? 'ja' : 'en';
+})();
+const t = (ja, en) => LANG === 'en' ? en : ja;
+// static markup: data-en (inner HTML) and data-en-title / -aria-label / -placeholder
+function applyStatic() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-en]').forEach(el => {
+    if (el.dataset.ja == null) el.dataset.ja = el.innerHTML;
+    el.innerHTML = LANG === 'en' ? el.dataset.en : el.dataset.ja;
+  });
+  for (const a of ['title', 'aria-label', 'placeholder']) {
+    document.querySelectorAll(`[data-en-${a}]`).forEach(el => {
+      const k = 'ja' + a.replace(/-./g, m => m[1].toUpperCase()).replace(/^./, c => c.toUpperCase());
+      if (el.dataset[k] == null) el.dataset[k] = el.getAttribute(a) || '';
+      el.setAttribute(a, LANG === 'en' ? el.getAttribute(`data-en-${a}`) : el.dataset[k]);
+    });
+  }
+  document.querySelectorAll('#lang-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === LANG));
+  if (window.mcSetLang) mcSetLang(LANG).catch(() => {});
+}
+const ED = { get java() { return t('Java版', 'Java'); }, get bedrock() { return t('統合版', 'Bedrock'); } };
+const DIMS = [['overworld', 'オーバーワールド', 'Overworld'], ['nether', 'ネザー', 'Nether'], ['end', 'エンド', 'End']];
+const COMP = [[0, '無圧縮', '最速・容量大', 'None', 'Fastest, largest'], [1, '標準', 'おすすめ', 'Normal', 'Recommended'], [6, '高圧縮', '小さい・遅い', 'High', 'Smallest, slow']];
 
 const S = {
   tab: 'java', q: '', worlds: { java: [], bedrock: [] }, extra: [], sizes: {},
@@ -647,11 +677,11 @@ const S = {
 };
 
 function toast(msg, err) {
-  const t = document.createElement('div');
-  t.className = 'toast' + (err ? ' err' : '');
-  t.textContent = msg;
-  $('#toasts').append(t);
-  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = 0; setTimeout(() => t.remove(), 300); }, err ? 5200 : 2800);
+  const el = document.createElement('div');
+  el.className = 'toast' + (err ? ' err' : '');
+  el.textContent = msg;
+  $('#toasts').append(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => el.remove(), 300); }, err ? 5200 : 2800);
 }
 const errText = e => (e && e.message) || String(e);
 
@@ -664,10 +694,10 @@ function fmtSize(n) {
 function fmtAgo(ms) {
   if (!ms) return '';
   const s = (Date.now() - ms) / 1000;
-  if (s < 60) return 'たった今';
-  if (s < 3600) return Math.floor(s / 60) + ' 分前';
-  if (s < 86400) return Math.floor(s / 3600) + ' 時間前';
-  if (s < 86400 * 30) return Math.floor(s / 86400) + ' 日前';
+  if (s < 60) return t('たった今', 'just now');
+  if (s < 3600) return Math.floor(s / 60) + t(' 分前', ' min ago');
+  if (s < 86400) return Math.floor(s / 3600) + t(' 時間前', ' h ago');
+  if (s < 86400 * 30) return Math.floor(s / 86400) + t(' 日前', ' days ago');
   const d = new Date(ms); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 // The remaining time changes at most every 5 s, follows the new estimate
@@ -686,13 +716,14 @@ function etaText(j, phase, raw) {
   if (!isFinite(e.v)) return '—';
   const step = e.v < 60 ? 5 : e.v < 600 ? 30 : 60;
   const v = Math.max(step, Math.round(e.v / step) * step);
-  return v >= 600 && v < 3600 ? `${Math.round(v / 60)}分` : fmtDur(v);
+  return v >= 600 && v < 3600 ? `${Math.round(v / 60)}${t('分', ' min')}` : fmtDur(v);
 }
 function fmtDur(sec) {
   if (!isFinite(sec) || sec < 0) return '—';
   sec = Math.round(sec);
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
-  return h ? `${h}時間${m}分` : m ? `${m}分${String(s).padStart(2, '0')}秒` : `${s}秒`;
+  return LANG === 'en' ? (h ? `${h} h ${m} min` : m ? `${m} min ${String(s).padStart(2, '0')} s` : `${s} s`)
+    : h ? `${h}時間${m}分` : m ? `${m}分${String(s).padStart(2, '0')}秒` : `${s}秒`;
 }
 const fmtN = n => Number(n || 0).toLocaleString('ja-JP');
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
@@ -709,7 +740,7 @@ function renderGrid() {
   const list = [...S.extra.filter(w => w.edition === S.tab), ...S.worlds[S.tab]]
     .filter(w => !q || w.name.toLowerCase().includes(q) || w.folder.toLowerCase().includes(q));
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${q ? '見つかりませんでした' : ED[S.tab] + ' のワールドがありません'}</b>${q ? '検索語を変えてみてください' : '「フォルダから開く」で別の場所のワールドを選べます'}</div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${q ? t('見つかりませんでした', 'Nothing found') : t(ED[S.tab] + ' のワールドがありません', `No ${ED[S.tab]} worlds`)}</b>${q ? t('検索語を変えてみてください', 'Try other words') : t('「フォルダから開く」で別の場所のワールドを選べます', 'Use "Open a folder" to choose a world somewhere else')}</div>`;
     return;
   }
   grid.innerHTML = list.map((w, i) => {
@@ -743,7 +774,7 @@ async function loadWorlds() {
 $('#btn-reload').onclick = loadWorlds;
 $('#btn-pick').onclick = async () => {
   if (S.view === 'running') return;
-  const p = await mcPickFolder('変換するワールドのフォルダを選択', '');
+  const p = await mcPickFolder(t('変換するワールドのフォルダを選択', 'Choose the folder of the world to convert'), '');
   if (!p) return;
   try {
     const w = await mcInspect(p);
@@ -822,17 +853,17 @@ function isOld(w) {
   const l = S.vlists;
   return !!(w && l && l.minJavaDV && w.edition === 'java' && w.dataVersion < l.minJavaDV);
 }
-function verLabel(e, v) { return v ? `${e === 'java' ? 'Java' : '統合版'} ${esc(v)}` : ''; }
+function verLabel(e, v) { return v ? `${e === 'java' ? 'Java' : t('統合版', 'Bedrock')} ${esc(v)}` : ''; }
 
 function flowHTML() {
   const w = S.sel;
   const src = w ? w.edition : null, dst = w ? (w.edition === 'java' ? 'bedrock' : 'java') : null;
   const tile = e => `<div class="tile ${e || 'none'}">${w && w.icon ? `<img src="${w.icon}" alt=""><span class="tag ${e}">${e === 'java' ? 'JE' : 'BE'}</span>` : e === 'java' ? 'JE' : e === 'bedrock' ? 'BE' : '?'}</div>`;
-  const srcVer = w ? `<div class="ver ${tooNew(w) || isOld(w) ? 'warn' : ''}">${verLabel(src, w.version) || (isOld(w) ? 'Java 1.8 以前' : 'バージョン不明')}</div>` : '';
+  const srcVer = w ? `<div class="ver ${tooNew(w) || isOld(w) ? 'warn' : ''}">${verLabel(src, w.version) || (isOld(w) ? t('Java 1.8 以前', 'Java 1.8 or older') : t('バージョン不明', 'unknown version'))}</div>` : '';
   const dstV = dst === 'java' ? javaTarget() : dst === 'bedrock' ? bedrockTarget() : '';
   const dstVer = w ? `<div class="ver">${verLabel(dst, dstV) || '—'}</div>` : '';
   return `<div class="flow">
-    <div class="ed">${tile(src)}<div class="lbl">${src ? ED[src] : '未選択'}</div><div class="nm">${w ? esc(w.name) : '&nbsp;'}</div>${srcVer}</div>
+    <div class="ed">${tile(src)}<div class="lbl">${src ? ED[src] : t('未選択', 'not selected')}</div><div class="nm">${w ? esc(w.name) : '&nbsp;'}</div>${srcVer}</div>
     <div class="arrow">${icon('arrow')}</div>
     <div class="ed">${tile(dst)}<div class="lbl">${dst ? ED[dst] : '—'}</div><div class="nm">${w ? esc(S.name || w.name) : '&nbsp;'}</div>${dstVer}</div>
   </div>`;
@@ -841,12 +872,14 @@ function flowHTML() {
 function newerHTML(w) {
   if (!tooNew(w)) return '';
   const l = S.vlists;
-  const supported = w.edition === 'java' ? `Java ${esc(l.tablesJava)}` : `統合版 ${esc(l.tablesBedrock)}`;
+  const supported = w.edition === 'java' ? `Java ${esc(l.tablesJava)}` : `${t('統合版', 'Bedrock')} ${esc(l.tablesBedrock)}`;
   return `<div class="warnbox">
-    <div><b>このワールド (${verLabel(w.edition, w.version)}) は、mcconv が対応しているバージョン (${supported}) より新しいです。</b><br>
-    新しいブロックやアイテムが変換されなかったり、地形が欠けたりすることがあります。先に「データを更新」を試してください。</div>
-    <div><button class="btn" id="btn-goupdate">${icon('refresh')}データを更新</button></div>
-    ${w.edition === 'java' ? `<label class="switch"><input type="checkbox" id="f-force" ${S.force ? 'checked' : ''}><span class="track"></span><span class="txt">それでも変換する</span></label>` : ''}
+    <div>${t(`<b>このワールド (${verLabel(w.edition, w.version)}) は、mcconv が対応しているバージョン (${supported}) より新しいです。</b><br>
+    新しいブロックやアイテムが変換されなかったり、地形が欠けたりすることがあります。先に「データを更新」を試してください。`,
+    `<b>This world (${verLabel(w.edition, w.version)}) is newer than the version mcconv supports (${supported}).</b><br>
+    New blocks or items may not be converted and terrain may be missing. Try "Update data" first.`)}</div>
+    <div><button class="btn" id="btn-goupdate">${icon('refresh')}${t('データを更新', 'Update data')}</button></div>
+    ${w.edition === 'java' ? `<label class="switch"><input type="checkbox" id="f-force" ${S.force ? 'checked' : ''}><span class="track"></span><span class="txt">${t('それでも変換する', 'Convert anyway')}</span></label>` : ''}
   </div>`;
 }
 
@@ -854,19 +887,21 @@ function oldHTML(w) {
   if (!isOld(w)) return '';
   const l = S.vlists;
   return `<div class="infobox">
-    <div><b>このワールド (${verLabel('java', w.version) || 'Java 1.8 以前'}) は古い形式です。</b><br>
-    変換の前に、Minecraft 公式のサーバー (Java ${esc(l.upgradeVer)}) で、ワールドの<b>コピー</b>を新しい形式に直します。元のワールドは変更しません。直したコピーは、変換が終わると消します。</div>
+    <div>${t(`<b>このワールド (${verLabel('java', w.version) || 'Java 1.8 以前'}) は古い形式です。</b><br>
+    変換の前に、Minecraft 公式のサーバー (Java ${esc(l.upgradeVer)}) で、ワールドの<b>コピー</b>を新しい形式に直します。元のワールドは変更しません。直したコピーは、変換が終わると消します。`,
+    `<b>This world (${verLabel('java', w.version) || 'Java 1.8 or older'}) uses an old format.</b><br>
+    Before converting, a <b>copy</b> of the world is upgraded with the official Minecraft server (Java ${esc(l.upgradeVer)}). The original world is not changed. The copy is deleted when the conversion ends.`)}</div>
     <ul>
-      <li>初めてのときは、公式サーバー (約 60MB) をダウンロードします。Java が見つからないときは、公式の Java (約 100MB) もダウンロードします。</li>
-      <li>大きなワールドは時間がかかり、PC に負荷がかかります。ワールドと同じくらいの空き容量が必要です。</li>
-      <li>MOD で追加したブロックやアイテムは消えます。</li>
+      <li>${t('初めてのときは、公式サーバー (約 60MB) をダウンロードします。Java が見つからないときは、公式の Java (約 100MB) もダウンロードします。', 'The first time, the official server (about 60 MB) is downloaded, and the official Java (about 100 MB) if no Java is found.')}</li>
+      <li>${t('大きなワールドは時間がかかり、PC に負荷がかかります。ワールドと同じくらいの空き容量が必要です。', 'Large worlds take time and load the PC. About as much free disk space as the world is needed.')}</li>
+      <li>${t('MOD で追加したブロックやアイテムは消えます。', 'Blocks and items added by mods are lost.')}</li>
     </ul>
     ${eulaHTML()}
   </div>`;
 }
 function eulaHTML() {
-  return `<label class="eula"><input type="checkbox" id="f-eula" ${S.eula ? 'checked' : ''}><span>Minecraft の利用規約 (EULA) に同意します</span></label>
-    <button class="linkbtn" id="btn-eula">利用規約を読む</button>`;
+  return `<label class="eula"><input type="checkbox" id="f-eula" ${S.eula ? 'checked' : ''}><span>${t('Minecraft の利用規約 (EULA) に同意します', 'I accept the Minecraft EULA')}</span></label>
+    <button class="linkbtn" id="btn-eula">${t('利用規約を読む', 'Read the EULA')}</button>`;
 }
 
 /* ---------- finish generating with the official server ---------- */
@@ -886,25 +921,27 @@ function genHTML(w) {
   if (!rec && !on && !g.kept) return '';
   const pct = g.sampled ? Math.round(g.unfinished * 100 / g.sampled) : 0;
   const kept = g.kept ? (g.matches
-    ? `<div class="keptbox">前回の続きがあります: <b>${g.finished ? '生成は終わっています' : `${g.chunks ? Math.floor(g.doneChunks * 100 / g.chunks) : 0}% 生成済み`}</b> (${fmtSize(g.size)})
-        <button class="linkbtn" id="btn-gendel">消して最初からやり直す</button></div>`
-    : `<div class="keptbox">前回の生成のコピー (${fmtSize(g.size)}) がありますが、ワールドが変わったため最初からやり直します。
-        <button class="linkbtn" id="btn-gendel">コピーを消す</button></div>`) : '';
+    ? `<div class="keptbox">${t('前回の続きがあります', 'An earlier run can be continued')}: <b>${g.finished ? t('生成は終わっています', 'generation finished') : `${g.chunks ? Math.floor(g.doneChunks * 100 / g.chunks) : 0}% ${t('生成済み', 'generated')}`}</b> (${fmtSize(g.size)})
+        <button class="linkbtn" id="btn-gendel">${t('消して最初からやり直す', 'Delete and start over')}</button></div>`
+    : `<div class="keptbox">${t(`前回の生成のコピー (${fmtSize(g.size)}) がありますが、ワールドが変わったため最初からやり直します。`, `A generated copy from an earlier run (${fmtSize(g.size)}) exists, but the world has changed, so generation starts over.`)}
+        <button class="linkbtn" id="btn-gendel">${t('コピーを消す', 'Delete the copy')}</button></div>`) : '';
   return `<div class="infobox">
-    ${rec ? `<div><b>このワールドは、ほとんどのチャンク (調べた中の ${pct}%) が生成の途中です。</b><br>
-    配布マップ (地球マップなど) には、地形だけが作ってあり、洞窟・鉱石・木などはゲームが後から作るものがあります。統合版はこれを作り直さないため、そのまま変換すると、そのチャンクは変換されません。</div>` : ''}
+    ${rec ? `<div>${t(`<b>このワールドは、ほとんどのチャンク (調べた中の ${pct}%) が生成の途中です。</b><br>
+    配布マップ (地球マップなど) には、地形だけが作ってあり、洞窟・鉱石・木などはゲームが後から作るものがあります。統合版はこれを作り直さないため、そのまま変換すると、そのチャンクは変換されません。`,
+    `<b>Most chunks of this world (${pct}% of those checked) are not fully generated.</b><br>
+    Some downloadable maps (Earth maps, for example) contain only the terrain; caves, ores, trees and so on are added by the game later. Bedrock does not add them, so these chunks would not be converted as they are.`)}</div>` : ''}
     <label class="switch"><input type="checkbox" id="f-gen" ${on ? 'checked' : ''}><span class="track"></span>
-      <span class="txt">Java版 のサーバーで生成を終わらせてから変換${rec ? ' (おすすめ)' : ''}<small>洞窟・鉱石・木などを、ゲームと同じ仕組みで作ります</small></span></label>
+      <span class="txt">${t('Java版 のサーバーで生成を終わらせてから変換', 'Finish generating with a Java server first')}${rec ? t(' (おすすめ)', ' (recommended)') : ''}<small>${t('洞窟・鉱石・木などを、ゲームと同じ仕組みで作ります', 'Caves, ores, trees and so on are made by the game itself')}</small></span></label>
     ${on ? `<ul>
-      <li>とても時間がかかり、PC に負荷がかかります。目安は 1 万チャンクで 30 秒ほどです (サーバー 1 台のとき。PC によって変わります)。</li>
-      <li>ワールドのコピーを、ワールドの隣 (<code>${esc(w.folder)}.mcconv-generate</code>) に作ります。ワールドの 2〜3 倍の空き容量が必要です。元のワールドは変更しません。</li>
-      <li>途中で中止しても、次に同じワールドを変換すると、続きから始めます。変換が終わると、コピーは消します。</li>
+      <li>${t('とても時間がかかり、PC に負荷がかかります。目安は 1 万チャンクで 30 秒ほどです (サーバー 1 台のとき。PC によって変わります)。', 'This takes long and loads the PC: about 30 seconds per 10,000 chunks with one server (depends on the PC).')}</li>
+      <li>${t(`ワールドのコピーを、ワールドの隣 (<code>${esc(w.folder)}.mcconv-generate</code>) に作ります。ワールドの 2〜3 倍の空き容量が必要です。元のワールドは変更しません。`, `A copy is made next to the world (<code>${esc(w.folder)}.mcconv-generate</code>). It needs 2 to 3 times the world's size in free space. The original world is not changed.`)}</li>
+      <li>${t('一時停止すると、次に同じワールドを変換したときに続きから始めます。変換が終わると、コピーは消します。', 'After a pause, converting the same world again continues where it stopped. The copy is deleted when the conversion ends.')}</li>
     </ul>` : ''}
-    ${on ? `<div class="field"><span class="label">同時に動かすサーバー</span>
-      <div class="seg full" id="f-gensrv">${[[0, '自動'], [1, '1 台'], [2, '2 台']].map(([v, l]) => `<button data-v="${v}" class="${(S.genServers || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="hint">2 台にすると約 2 倍速くなりますが、メモリを約 2 倍使います。自動のときは、大きなワールドだけ 2 台にします。前回の続きから始めるときは、前回と同じ台数で続けます。</div></div>` : ''}
+    ${on ? `<div class="field"><span class="label">${t('同時に動かすサーバー', 'Servers at the same time')}</span>
+      <div class="seg full" id="f-gensrv">${[[0, t('自動', 'Auto')], [1, t('1 台', '1')], [2, t('2 台', '2')]].map(([v, l]) => `<button data-v="${v}" class="${(S.genServers || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="hint">${t('2 台にすると約 2 倍速くなりますが、メモリを約 2 倍使います。自動のときは、大きなワールドだけ 2 台にします。前回の続きから始めるときは、前回と同じ台数で続けます。', 'Two servers are about twice as fast but use about twice the memory. Auto uses two for large worlds only. A continued run keeps the number it started with.')}</div></div>` : ''}
     ${on ? `<label class="switch"><input type="checkbox" id="f-genoff" ${S.genOfficial ? 'checked' : ''}><span class="track"></span>
-      <span class="txt">公式サーバーで生成する<small>通常はオフ (オフのときは Paper で生成します。約 2 倍速くなります)</small></span></label>` : ''}
+      <span class="txt">${t('公式サーバーで生成する', 'Generate with the official server')}<small>${t('通常はオフ (オフのときは Paper で生成します。約 2 倍速くなります)', 'Usually off (Paper is used then, about twice as fast)')}</small></span></label>` : ''}
     ${kept}
     ${on && !isOld(w) ? eulaHTML() : ''}
   </div>`;
@@ -918,68 +955,68 @@ function renderSide() {
   $('#btn-back').hidden = S.view === 'running';
   if (S.view === 'running') return renderRunning(true);
   if (S.view === 'done' || S.view === 'error' || S.view === 'canceled' || S.view === 'paused') return renderResult();
-  $('#side-title').textContent = '変換の設定';
-  $('#side-sub').textContent = S.sel ? `${ED[S.sel.edition]} → ${ED[S.sel.edition === 'java' ? 'bedrock' : 'java']}` : 'ワールドを選ぶと設定できます';
+  $('#side-title').textContent = t('変換の設定', 'Conversion settings');
+  $('#side-sub').textContent = S.sel ? `${ED[S.sel.edition]} → ${ED[S.sel.edition === 'java' ? 'bedrock' : 'java']}` : t('ワールドを選ぶと設定できます', 'Choose a world to set it up');
   if (!S.sel) {
-    side.innerHTML = flowHTML() + `<div class="empty"><b>ワールドを選んでください</b>Java版 のワールドは 統合版 に、統合版 のワールドは Java版 に変換されます。元のワールドは変更されません。</div>`;
+    side.innerHTML = flowHTML() + `<div class="empty">${t('<b>ワールドを選んでください</b>Java版 のワールドは 統合版 に、統合版 のワールドは Java版 に変換されます。元のワールドは変更されません。', '<b>Choose a world</b>Java worlds are converted to Bedrock and Bedrock worlds to Java. The original world is not changed.')}</div>`;
     return;
   }
   const destOpts = S.dests.map(d => `<option value="${esc(d.path)}" ${d.path === S.dest ? 'selected' : ''}>${esc(d.label)}</option>`).join('')
-    + `<option value="__pick">別のフォルダを選ぶ…</option>`;
+    + `<option value="__pick">${t('別のフォルダを選ぶ…', 'Choose another folder…')}</option>`;
   const jt = S.sel.edition === 'bedrock' ? javaTargets() : [];
   // Java format changes can lose whole chunks (26.3), so Java needs a confirmation
   const blocked = startBlocked();
   const nRepl = replCount();
   side.innerHTML = `
-    <div class="ptabs" role="tablist">${[['basic', '基本設定'], ['repl', 'ブロックの置き換え'], ['adv', '詳細設定']].map(([k, l]) =>
+    <div class="ptabs" role="tablist">${[['basic', t('基本設定', 'Basics')], ['repl', t('ブロックの置き換え', 'Block replacement')], ['adv', t('詳細設定', 'Advanced')]].map(([k, l]) =>
       `<button class="ptab ${S.ptab === k ? 'on' : ''}" role="tab" aria-selected="${S.ptab === k}" data-ptab="${k}">${l}${k === 'repl' ? `<span class="count" id="repl-count2" ${nRepl ? '' : 'hidden'}>${nRepl}</span>` : ''}</button>`).join('')}</div>
     <div class="setup-grid" id="setup-grid" data-tab="${S.ptab}">
       <div class="col-l">
         <div class="pane" data-pane="basic">
     ${flowHTML() + newerHTML(S.sel) + oldHTML(S.sel) + genHTML(S.sel)}
-    ${S.sel.edition === 'bedrock' ? `<div class="field"><label for="f-jver">書き出す Java版 のバージョン</label>
-      <select class="input" id="f-jver">${jt.length ? jt.map(o => `<option value="${esc(o.name)}" ${o.name === javaTarget() ? 'selected' : ''}>${esc(o.name)}${o.installed ? ' (インストール済み)' : ''}${o.name === S.vlists.tablesJava ? ' ★ 最新' : ''}</option>`).join('') : '<option>読み込み中…</option>'}</select>
-      <div class="hint">遊ぶ Java版 と同じバージョンを選んでください。古いバージョンにないブロックやアイテムは、似たものに置き換わります (1.21.1 まで選べます)。</div></div>`
-      : `<div class="hint">統合版 は、いつも最新版 (${esc(bedrockTarget() || '—')}) のワールドとして書き出します。</div>`}
-    <div class="field"><label for="f-name">変換後のワールド名</label><input class="input" id="f-name" value="${esc(S.name)}" maxlength="80"></div>
-    <div class="field"><label for="f-dest">${S.sel.edition === 'java' ? '保存するアカウント' : '保存先'}</label>
-      <select class="input" id="f-dest">${S.dests.length || S.dest ? '' : '<option value="">(選択してください)</option>'}${destOpts}</select>
+    ${S.sel.edition === 'bedrock' ? `<div class="field"><label for="f-jver">${t('書き出す Java版 のバージョン', 'Java version to write')}</label>
+      <select class="input" id="f-jver">${jt.length ? jt.map(o => `<option value="${esc(o.name)}" ${o.name === javaTarget() ? 'selected' : ''}>${esc(o.name)}${o.installed ? t(' (インストール済み)', ' (installed)') : ''}${o.name === S.vlists.tablesJava ? t(' ★ 最新', ' ★ newest') : ''}</option>`).join('') : `<option>${t('読み込み中…', 'Loading…')}</option>`}</select>
+      <div class="hint">${t('遊ぶ Java版 と同じバージョンを選んでください。古いバージョンにないブロックやアイテムは、似たものに置き換わります (1.21.1 まで選べます)。', 'Choose the version you play. Blocks and items an older version lacks are replaced with similar ones (back to 1.21.1).')}</div></div>`
+      : `<div class="hint">${t(`統合版 は、いつも最新版 (${esc(bedrockTarget() || '—')}) のワールドとして書き出します。`, `Bedrock worlds are always written for the newest version (${esc(bedrockTarget() || '—')}).`)}</div>`}
+    <div class="field"><label for="f-name">${t('変換後のワールド名', 'Name of the converted world')}</label><input class="input" id="f-name" value="${esc(S.name)}" maxlength="80"></div>
+    <div class="field"><label for="f-dest">${S.sel.edition === 'java' ? t('保存するアカウント', 'Account to save to') : t('保存先', 'Save to')}</label>
+      <select class="input" id="f-dest">${S.dests.length || S.dest ? '' : `<option value="">${t('(選択してください)', '(choose)')}</option>`}${destOpts}</select>
       <div class="path">${esc(S.dest)}</div>
-      ${S.dests.find(d => d.path === S.dest && d.game) ? `<div class="hint">ゲームのワールド一覧にそのまま表示されます。</div>` : ''}
+      ${S.dests.find(d => d.path === S.dest && d.game) ? `<div class="hint">${t('ゲームのワールド一覧にそのまま表示されます。', 'It appears in the game\'s world list.')}</div>` : ''}
     </div>
         </div>
         <div class="pane" data-pane="adv">
       <section class="card" id="adv">
-        <div class="card-h">${icon('sliders')}詳細設定</div>
-        <div class="grp"><div class="grp-h">出力</div>
-        <div class="field"><span class="label">ディメンション</span>
-          <div class="chips">${DIMS.map(([k, l]) => `<button class="chip ${S.dims.has(k) ? 'on' : ''}" data-dim="${k}">${icon('check', 'ck')}${l}</button>`).join('')}</div></div>
-        <div class="field"><span class="label">出力の圧縮</span>
-          <div class="seg full" id="f-comp">${COMP.map(([v, l, h]) => `<button data-v="${v}" class="${S.comp === v ? 'on' : ''}" title="${h}">${l}</button>`).join('')}</div>
-          <div class="hint">${COMP.find(c => c[0] === S.comp)[2]}</div></div>
+        <div class="card-h">${icon('sliders')}${t('詳細設定', 'Advanced')}</div>
+        <div class="grp"><div class="grp-h">${t('出力', 'Output')}</div>
+        <div class="field"><span class="label">${t('ディメンション', 'Dimensions')}</span>
+          <div class="chips">${DIMS.map(([k, l, le]) => `<button class="chip ${S.dims.has(k) ? 'on' : ''}" data-dim="${k}">${icon('check', 'ck')}${t(l, le)}</button>`).join('')}</div></div>
+        <div class="field"><span class="label">${t('出力の圧縮', 'Compression')}</span>
+          <div class="seg full" id="f-comp">${COMP.map(([v, l, h, le, he]) => `<button data-v="${v}" class="${S.comp === v ? 'on' : ''}" title="${t(h, he)}">${t(l, le)}</button>`).join('')}</div>
+          <div class="hint">${(c => t(c[2], c[4]))(COMP.find(c => c[0] === S.comp))}</div></div>
         </div>
-        <div class="grp"><div class="grp-h">PC の負荷</div><div class="pair">
-        <div class="field"><span class="label">使う CPU スレッド: <b id="w-val">${S.workers}</b> / ${S.maxWorkers}</span>
+        <div class="grp"><div class="grp-h">${t('PC の負荷', 'PC load')}</div><div class="pair">
+        <div class="field"><span class="label">${t('使う CPU スレッド', 'CPU threads')}: <b id="w-val">${S.workers}</b> / ${S.maxWorkers}</span>
           <div class="memrow">
-            <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}" aria-label="使う CPU スレッド">
-            <span class="numbox"><input type="number" class="input" id="f-workersn" min="1" max="${S.maxWorkers}" step="1" value="${S.workers}" aria-label="使う CPU スレッド">スレッド</span>
+            <input type="range" id="f-workers" min="1" max="${S.maxWorkers}" value="${S.workers}" aria-label="${t('使う CPU スレッド', 'CPU threads')}">
+            <span class="numbox"><input type="number" class="input" id="f-workersn" min="1" max="${S.maxWorkers}" step="1" value="${S.workers}" aria-label="${t('使う CPU スレッド', 'CPU threads')}">${t('スレッド', 'threads')}</span>
           </div>
-          <div class="hint">減らすと、変換中も PC を使いやすくなります。</div></div>
-        <div class="field"><span class="label">メモリの上限: <b id="mem-val">${memLabel()}</b></span>
+          <div class="hint">${t('減らすと、変換中も PC を使いやすくなります。', 'Fewer threads keep the PC responsive while converting.')}</div></div>
+        <div class="field"><span class="label">${t('メモリの上限', 'Memory limit')}: <b id="mem-val">${memLabel()}</b></span>
           <div class="memrow">
-            <input type="range" id="f-memr" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="メモリの上限 (GB、0 で制限なし)">
-            <span class="numbox"><input type="number" class="input" id="f-memn" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="メモリの上限 (GB、0 で制限なし)">GB</span>
+            <input type="range" id="f-memr" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="${t('メモリの上限 (GB、0 で制限なし)', 'Memory limit (GB, 0 = no limit)')}">
+            <span class="numbox"><input type="number" class="input" id="f-memn" min="0" max="${memMaxGB()}" step="0.5" value="${S.mem / 1024}" aria-label="${t('メモリの上限 (GB、0 で制限なし)', 'Memory limit (GB, 0 = no limit)')}">GB</span>
           </div>
-          <div class="hint">0 で制限なし (自動)。少なくすると変換は少し遅くなります。${S.totalMem ? `この PC は ${fmtGB(S.totalMem / 1024)} GB。` : ''}</div></div>
+          <div class="hint">${t('0 で制限なし (自動)。少なくすると変換は少し遅くなります。', '0 = no limit (auto). A lower limit converts a little slower.')}${S.totalMem ? t(`この PC は ${fmtGB(S.totalMem / 1024)} GB。`, ` This PC has ${fmtGB(S.totalMem / 1024)} GB.`) : ''}</div></div>
         </div></div>
         ${(() => { const g2 = `<label class="switch"><input type="checkbox" id="f-gen2"><span class="track"></span>
-          <span class="txt">Java版 のサーバーで生成を終わらせてから変換<small>生成途中のチャンクが多いワールド向け (時間がかかります)</small></span></label>`; return S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<div class="grp"><div class="grp-h">生成</div>${g2}</div>` : ''; })()}
+          <span class="txt">${t('Java版 のサーバーで生成を終わらせてから変換', 'Finish generating with a Java server first')}<small>${t('生成途中のチャンクが多いワールド向け (時間がかかります)', 'For worlds with many unfinished chunks (takes long)')}</small></span></label>`; return S.sel.edition === 'java' && !genRecommended(S.sel) && !genOn(S.sel) && S.gen[S.sel.path] && !S.gen[S.sel.path].kept ? `<div class="grp"><div class="grp-h">${t('生成', 'Generation')}</div>${g2}</div>` : ''; })()}
       </section>
         </div>
       </div>
       <div class="col-r"><div class="pane" data-pane="repl">${replHTML()}</div></div>
     </div>
-    <div class="startbar"><button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}変換を開始</button></div>`;
+    <div class="startbar"><button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
   side.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
     S.ptab = b.dataset.ptab;
     $('#setup-grid').dataset.tab = S.ptab;
@@ -1003,15 +1040,15 @@ function renderSide() {
   const gd = $('#btn-gendel');
   if (gd) gd.onclick = async () => {
     const w = S.sel, g = S.gen[w.path];
-    if (!await askConfirm({ title: '生成したコピーを消しますか?', danger: true, ic: 'x', ok: '消す',
-      body: `途中まで生成したコピー (${fmtSize(g.size)}) を消します。次に変換するときは、最初から生成します。<br>元のワールドはそのままです。` })) return;
-    try { await mcDeleteGenerated(w.path); toast('生成したコピーを消しました'); } catch (e) { toast(errText(e), true); }
+    if (!await askConfirm({ title: t('生成したコピーを消しますか?', 'Delete the generated copy?'), danger: true, ic: 'x', ok: t('消す', 'Delete'),
+      body: t(`途中まで生成したコピー (${fmtSize(g.size)}) を消します。次に変換するときは、最初から生成します。<br>元のワールドはそのままです。`, `The partly generated copy (${fmtSize(g.size)}) is deleted. The next conversion generates from the start.<br>The original world is not changed.`) })) return;
+    try { await mcDeleteGenerated(w.path); toast(t('生成したコピーを消しました', 'The generated copy was deleted')); } catch (e) { toast(errText(e), true); }
     loadGenInfo(w);
   };
   $('#f-name').oninput = e => { S.name = e.target.value; side.querySelectorAll('.flow .nm')[1].textContent = S.name || S.sel.name; };
   $('#f-dest').onchange = async e => {
     if (e.target.value === '__pick') {
-      const p = await mcPickFolder('保存先のフォルダを選択', S.dest);
+      const p = await mcPickFolder(t('保存先のフォルダを選択', 'Choose the folder to save to'), S.dest);
       if (p) {
         if (!S.dests.some(d => d.path === p)) S.dests.push({ path: p, label: p, game: false });
         S.dest = p;
@@ -1068,18 +1105,19 @@ function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim(
 function replHTML() {
   const rows = replRows(), src = S.sel.edition, dst = replTarget(), n = replCount();
   return `<section class="card" id="repl">
-    <div class="card-h">${icon('cube')}ブロックの置き換え<span class="count" id="repl-count" ${n ? '' : 'hidden'}>${n}</span></div>
+    <div class="card-h">${icon('cube')}${t('ブロックの置き換え', 'Block replacement')}<span class="count" id="repl-count" ${n ? '' : 'hidden'}>${n}</span></div>
     <div class="grp">
-      <div class="hint">左に ${ED[src]} のブロック、右に ${ED[dst]} のブロックを選ぶと、そのブロックを置き換えて変換します。入力欄を押すと一覧が出ます (ID か日本語名で絞り込めます)。向きなどの設定は、置き換え先にも同じものがあれば引き継ぎます。置き換えたブロックの中身 (チェストのアイテムなど) は消えます。<br>一覧にないアドオンや MOD のブロックも、<code>addon:custom_block</code> のように ID を入力すれば使えます。状態は <code>addon:custom_block[stage=1]</code> のように書けます (書かなくてもかまいません)。</div>
+      <div class="hint">${t(`左に ${ED[src]} のブロック、右に ${ED[dst]} のブロックを選ぶと、そのブロックを置き換えて変換します。入力欄を押すと一覧が出ます (ID か日本語名で絞り込めます)。向きなどの設定は、置き換え先にも同じものがあれば引き継ぎます。置き換えたブロックの中身 (チェストのアイテムなど) は消えます。<br>一覧にないアドオンや MOD のブロックも、<code>addon:custom_block</code> のように ID を入力すれば使えます。状態は <code>addon:custom_block[stage=1]</code> のように書けます (書かなくてもかまいません)。`,
+        `Choose a ${ED[src]} block on the left and a ${ED[dst]} block on the right to replace it while converting. Click a box for the list (filter by id or name). Settings such as the facing are kept when the target has them. The contents of replaced blocks (chest items, for example) are lost.<br>Add-on and mod blocks that are not in the list work too: type the id, e.g. <code>addon:custom_block</code>. States can be written as <code>addon:custom_block[stage=1]</code> (optional).`)}</div>
       <div class="repl-rows">${rows.map((r, i) => `<div class="repl-row ${replErrs()[i] ? 'bad' : ''}" data-i="${i}">
-        <input class="input" data-ed="${src}" data-k="from" value="${esc(r.from)}" aria-label="${i + 1} 行目の元のブロック (${ED[src]})" placeholder="元のブロック" spellcheck="false" autocomplete="off">
+        <input class="input" data-ed="${src}" data-k="from" value="${esc(r.from)}" aria-label="${t(`${i + 1} 行目の元のブロック (${ED[src]})`, `Row ${i + 1}: source block (${ED[src]})`)}" placeholder="${t('元のブロック', 'Source block')}" spellcheck="false" autocomplete="off">
         <span class="to" aria-hidden="true">→</span>
-        <input class="input" data-ed="${dst}" data-k="to" value="${esc(r.to)}" aria-label="${i + 1} 行目の置き換え先 (${ED[dst]})" placeholder="置き換え先" spellcheck="false" autocomplete="off">
-        <button class="icon-btn" data-del="${i}" title="この行を消す" aria-label="${i + 1} 行目を消す">${icon('x')}</button>
+        <input class="input" data-ed="${dst}" data-k="to" value="${esc(r.to)}" aria-label="${t(`${i + 1} 行目の置き換え先 (${ED[dst]})`, `Row ${i + 1}: replacement (${ED[dst]})`)}" placeholder="${t('置き換え先', 'Replacement')}" spellcheck="false" autocomplete="off">
+        <button class="icon-btn" data-del="${i}" title="${t('この行を消す', 'Remove this row')}" aria-label="${t(`${i + 1} 行目を消す`, `Remove row ${i + 1}`)}">${icon('x')}</button>
         <div class="repl-names">${esc(namesLine(r, src, dst))}</div>
         <div class="repl-err" role="alert">${esc(replErrs()[i] || '')}</div>
         <div class="repl-warn">${esc(replErrs()[i] ? '' : replWarns()[i] || '')}</div></div>`).join('')}</div>
-      <button class="btn" id="btn-repl-add">${icon('plus')}行を追加</button>
+      <button class="btn" id="btn-repl-add">${icon('plus')}${t('行を追加', 'Add a row')}</button>
     </div></section>`;
 }
 function bindRepl() {
@@ -1207,7 +1245,7 @@ function renderPicker() {
   if (!BP.el || !BP.input) return;
   const ed = BP.input.dataset.ed, list = BP.el.querySelector('.bp-list'), foot = BP.el.querySelector('.bp-foot');
   if (!S.blockIDs || S.blockIDs === 'loading') {
-    list.innerHTML = '<div class="bp-empty">ブロックの一覧を読み込んでいます…</div>'; foot.textContent = ''; return;
+    list.innerHTML = `<div class="bp-empty">${t('ブロックの一覧を読み込んでいます…', 'Loading the block list…')}</div>`; foot.textContent = ''; return;
   }
   const raw = BP.input.value.trim(), q = shortID(raw);
   const all = S.blockIDs[ed];
@@ -1222,15 +1260,15 @@ function renderPicker() {
   const mk = t => q ? esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), m => `<mark>${m}</mark>`) : esc(t);
   if (isCustomID(raw)) {
     BP.items = []; BP.active = -1;
-    list.innerHTML = `<div class="bp-empty">「${esc(raw)}」は標準のブロックではありません。${ed === 'bedrock' ? 'アドオン' : 'MOD'} のブロックとして、このまま使えます (Enter で決定)。</div>`;
+    list.innerHTML = `<div class="bp-empty">${t(`「${esc(raw)}」は標準のブロックではありません。${ed === 'bedrock' ? 'アドオン' : 'MOD'} のブロックとして、このまま使えます (Enter で決定)。`, `"${esc(raw)}" is not a standard block. It can be used as ${ed === 'bedrock' ? 'an add-on' : 'a mod'} block as it is (press Enter).`)}</div>`;
     foot.textContent = '';
     placePicker();
     return;
   }
   list.innerHTML = BP.items.length ? BP.items.map((b, i) => `<div class="bp-item ${i === BP.active ? 'active' : ''}" role="option" data-id="${esc(b.id)}">
       <span class="bp-name">${b.name ? esc(b.name) : mk(b.id)}</span>${b.name ? `<span class="bp-id">${mk(b.id)}</span>` : ''}</div>`).join('')
-    : `<div class="bp-empty">${q ? `「${esc(raw)}」に合う ${ED[ed]} のブロックはありません` : 'ブロックがありません'}</div>`;
-  foot.textContent = shown.length > MAX ? `ほか ${fmtN(shown.length - MAX)} 件。入力して絞り込めます` : `${ED[ed]} のブロック ${fmtN(shown.length)} 件`;
+    : `<div class="bp-empty">${q ? t(`「${esc(raw)}」に合う ${ED[ed]} のブロックはありません`, `No ${ED[ed]} block matches "${esc(raw)}"`) : t('ブロックがありません', 'No blocks')}</div>`;
+  foot.textContent = shown.length > MAX ? t(`ほか ${fmtN(shown.length - MAX)} 件。入力して絞り込めます`, `${fmtN(shown.length - MAX)} more. Type to filter`) : t(`${ED[ed]} のブロック ${fmtN(shown.length)} 件`, `${fmtN(shown.length)} ${ED[ed]} blocks`);
   placePicker();
 }
 function choose(id) {
@@ -1270,9 +1308,9 @@ function replacedHTML(j, st) {
   if (!keys.length) return '';
   const to = {};
   (j.req.replace || []).forEach(r => { to[shortID(r.from)] = shortID(r.to); });
-  return `<div class="replbox"><div class="k">置き換えたブロック</div>${keys.map(k => {
+  return `<div class="replbox"><div class="k">${t('置き換えたブロック', 'Replaced blocks')}</div>${keys.map(k => {
     const s = shortID(k);
-    return `<div>${esc(s)}${to[s] ? ` → ${esc(to[s])}` : ''}: <b>${fmtN(m[k])}</b> 個</div>`;
+    return `<div>${esc(s)}${to[s] ? ` → ${esc(to[s])}` : ''}: <b>${fmtN(m[k])}</b>${t(' 個', '')}</div>`;
   }).join('')}</div>`;
 }
 
@@ -1288,7 +1326,7 @@ async function start() {
   };
   try {
     const out = await mcStart(req);
-    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: '準備しています…', log: [], stats: null, err: '', step: null, ss: {}, stepNote: {} };
+    S.job = { out, req, from: w, start: performance.now(), done: 0, total: -1, rate: 0, samples: [], phase: t('準備しています…', 'Preparing…'), log: [], stats: null, err: '', step: null, ss: {}, stepNote: {} };
     reach(S.job, jobSteps(S.job)[0][0]);
     S.view = 'running';
     renderSide();
@@ -1305,27 +1343,27 @@ function renderRunning(full) {
   const eta = gen ? (j.grate > 0 ? (st.n - st.d) / j.grate : NaN) : pct != null && j.rate > 0 ? (j.total - j.done) / j.rate : NaN;
   const C = 2 * Math.PI * 82;
   if (full || !$('#ring')) {
-    $('#side-title').textContent = '変換中';
+    $('#side-title').textContent = t('変換中', 'Converting');
     $('#side-sub').textContent = `${ED[j.from.edition]} → ${ED[j.req.target]}`;
     side.innerHTML = `<div class="prog">
       ${flowHTML()}
       <div id="steps"></div>
       <div class="ring-wrap">
         <svg class="ring" id="ring" viewBox="0 0 190 190"><circle class="bgc" cx="95" cy="95" r="82"/><circle class="fgc" id="ring-fg" cx="95" cy="95" r="82" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
-        <div class="ring-center"><div><div class="pct" id="pct">0%</div><div class="cap" id="cap">チャンク</div></div></div>
+        <div class="ring-center"><div><div class="pct" id="pct">0%</div><div class="cap" id="cap">${t('チャンク', 'chunks')}</div></div></div>
       </div>
       <div class="phase" id="phase"></div>
       <div class="stats">
-        <div class="stat"><div class="k">変換済みチャンク</div><div class="v" id="st-done">0</div></div>
-        <div class="stat"><div class="k">速度</div><div class="v" id="st-rate">— <small>チャンク/秒</small></div></div>
-        <div class="stat"><div class="k">経過時間</div><div class="v" id="st-el">0秒</div></div>
-        <div class="stat"><div class="k">残り時間 (目安)</div><div class="v" id="st-eta">—</div></div>
+        <div class="stat"><div class="k">${t('変換済みチャンク', 'Converted chunks')}</div><div class="v" id="st-done">0</div></div>
+        <div class="stat"><div class="k">${t('速度', 'Speed')}</div><div class="v" id="st-rate">— <small>${t('チャンク/秒', 'chunks/s')}</small></div></div>
+        <div class="stat"><div class="k">${t('経過時間', 'Elapsed')}</div><div class="v" id="st-el">${fmtDur(0)}</div></div>
+        <div class="stat"><div class="k">${t('残り時間 (目安)', 'Remaining (estimate)')}</div><div class="v" id="st-eta">—</div></div>
       </div>
       <div class="log" id="log"></div>
-      ${j.req.generate ? `<div class="btnrow"><button class="btn" id="btn-pause">${icon('pause')}一時停止</button>
-        <button class="btn danger" id="btn-cancel">${icon('stop')}中止</button></div>
-        <div class="hint">一時停止: 生成した分を保存して止めます。次に同じワールドを変換すると、続きから始めます。<br>中止: すぐ止めて、作りかけのワールドと生成したコピーを消します。</div>`
-      : `<button class="btn danger" id="btn-cancel">${icon('stop')}変換を中止</button>`}
+      ${j.req.generate ? `<div class="btnrow"><button class="btn" id="btn-pause">${icon('pause')}${t('一時停止', 'Pause')}</button>
+        <button class="btn danger" id="btn-cancel">${icon('stop')}${t('中止', 'Cancel')}</button></div>
+        <div class="hint">${t('一時停止: 生成した分を保存して止めます。次に同じワールドを変換すると、続きから始めます。<br>中止: すぐ止めて、作りかけのワールドと生成したコピーを消します。', 'Pause: saves what was generated and stops. Converting the same world again continues.<br>Cancel: stops at once and deletes the partial world and the generated copy.')}</div>`
+      : `<button class="btn danger" id="btn-cancel">${icon('stop')}${t('変換を中止', 'Cancel the conversion')}</button>`}
     </div>`;
     // from the click on, the page shows the job as stopping (step times stop too)
     const stopping = (b, text, phase) => {
@@ -1335,40 +1373,40 @@ function renderRunning(full) {
     };
     $('#btn-cancel').onclick = async e => {
       const btn = e.currentTarget; // null once the event is over (after the dialog)
-      if (j.req.generate && !await askConfirm({ title: '変換を中止しますか?', danger: true, ic: 'stop', ok: '中止して消す', cancel: '続ける',
-        body: '作りかけのワールドと、生成したコピー (前回の続きの分も含む) を消します。<br>あとで続きから始めたいときは「一時停止」を使ってください。' })) return;
+      if (j.req.generate && !await askConfirm({ title: t('変換を中止しますか?', 'Cancel the conversion?'), danger: true, ic: 'stop', ok: t('中止して消す', 'Cancel and delete'), cancel: t('続ける', 'Keep going'),
+        body: t('作りかけのワールドと、生成したコピー (前回の続きの分も含む) を消します。<br>あとで続きから始めたいときは「一時停止」を使ってください。', 'The partial world and the generated copy (also from earlier runs) are deleted.<br>To continue later, use "Pause" instead.') })) return;
       if (S.view !== 'running' || j !== S.job) return; // finished while the dialog was open
-      stopping(btn, '中止しています…', j.req.generate ? '中止しています… (作りかけのワールドと生成したコピーを消しています)' : '中止しています…');
+      stopping(btn, t('中止しています…', 'Canceling…'), j.req.generate ? t('中止しています… (作りかけのワールドと生成したコピーを消しています)', 'Canceling… (deleting the partial world and the generated copy)') : t('中止しています…', 'Canceling…'));
       await mcCancel();
     };
     const bp = $('#btn-pause');
-    if (bp) bp.onclick = async e => { stopping(e.currentTarget, '保存して止めています…', '一時停止しています… (生成した分を保存しています)'); await mcPause(); };
+    if (bp) bp.onclick = async e => { stopping(e.currentTarget, t('保存して止めています…', 'Saving and stopping…'), t('一時停止しています… (生成した分を保存しています)', 'Pausing… (saving what was generated)')); await mcPause(); };
     $('#log').innerHTML = j.log.map(logLine).join('');
   }
   const ring = $('#ring'), fg = $('#ring-fg');
   ring.classList.toggle('indet', pct == null);
   fg.style.strokeDashoffset = pct == null ? C * .75 : C * (1 - pct / 100);
   $('#pct').textContent = pct == null ? fmtN(j.done) : Math.floor(pct) + '%';
-  $('#cap').textContent = st ? stepCap(st) : pct == null ? 'チャンク' : `${fmtN(j.done)} / ${fmtN(j.total)}`;
+  $('#cap').textContent = st ? stepCap(st) : pct == null ? t('チャンク', 'chunks') : `${fmtN(j.done)} / ${fmtN(j.total)}`;
   $('#pct').style.fontSize = pct == null && j.done >= 1e6 ? '30px' : '';
   $('#phase').textContent = j.phase;
   $('#steps').innerHTML = stepsHTML(j);
   $('#st-done').textContent = fmtN(gen ? st.d : j.done);
-  $('#st-done').previousElementSibling.textContent = gen ? '生成したチャンク' : '変換済みチャンク';
-  $('#st-rate').innerHTML = rate ? `${fmtN(Math.round(rate))} <small>チャンク/秒</small>` : '— <small>チャンク/秒</small>';
+  $('#st-done').previousElementSibling.textContent = gen ? t('生成したチャンク', 'Generated chunks') : t('変換済みチャンク', 'Converted chunks');
+  $('#st-rate').innerHTML = `${rate ? fmtN(Math.round(rate)) : '—'} <small>${t('チャンク/秒', 'chunks/s')}</small>`;
   $('#st-el').textContent = fmtDur(elapsed);
   $('#st-eta').textContent = pct == null ? '—' : etaText(j, gen ? 'g' : 'c', eta);
 }
 /* ---------- the steps of a job (shown as a checklist) ---------- */
 const STEP_LIST = [
-  ['prep', 'サーバーと Java の準備', r => r.upgradeOld || r.generate],
-  ['copy', 'ワールドのコピー', r => r.upgradeOld || r.generate],
-  ['upgrade', '古い形式を新しい形式に直す', r => r.upgradeOld],
-  ['generate', 'チャンクの生成', r => r.generate],
-  ['convert', 'チャンクの変換', () => true],
-  ['finish', '仕上げ', () => true],
+  ['prep', 'サーバーと Java の準備', 'Prepare the server and Java', r => r.upgradeOld || r.generate],
+  ['copy', 'ワールドのコピー', 'Copy the world', r => r.upgradeOld || r.generate],
+  ['upgrade', '古い形式を新しい形式に直す', 'Upgrade the old format', r => r.upgradeOld],
+  ['generate', 'チャンクの生成', 'Generate chunks', r => r.generate],
+  ['convert', 'チャンクの変換', 'Convert chunks', () => true],
+  ['finish', '仕上げ', 'Finish', () => true],
 ];
-function jobSteps(j) { return STEP_LIST.filter(s => s[2](j.req)); }
+function jobSteps(j) { return STEP_LIST.filter(s => s[3](j.req)); }
 // j.ss: state of each step { st: 'run' | 'done', t0, t1 }; some run at the same time
 // (the downloads while the world is copied)
 function stepStart(j, key) { if (!j.ss[key] && !j.stopping) j.ss[key] = { st: 'run', t0: performance.now() }; }
@@ -1388,21 +1426,22 @@ function reach(j, key) {
 function stepsHTML(j, final = '') {
   if (j.stopping && !final) final = 'stop';
   const end = j.end || j.stopping || performance.now();
-  return `<ol class="steps">${jobSteps(j).map(([k, l]) => {
+  return `<ol class="steps">${jobSteps(j).map(([k, lj, le]) => {
+    const l = t(lj, le);
     const s = j.ss[k];
     let st = !s ? 'todo' : s.st;
     if (final === 'done') st = 'done';
     else if (final && st === 'run') st = final === 'fail' ? 'fail' : 'stop';
-    const t = s && s.t0 ? fmtDur(((s.t1 || end) - s.t0) / 1000) : '';
-    const note = (j.stepNote || {})[k];
+    const dur = s && s.t0 ? fmtDur(((s.t1 || end) - s.t0) / 1000) : '';
+    const n = (j.stepNote || {})[k], note = Array.isArray(n) ? t(n[0], n[1]) : n;
     return `<li class="${st}"><span class="mk">${st === 'done' ? icon('check') : st === 'fail' ? icon('x') : ''}</span>
-      <span class="lb">${l}${note ? `<small>${esc(note)}</small>` : ''}</span><span class="t">${t}</span></li>`;
+      <span class="lb">${l}${note ? `<small>${esc(note)}</small>` : ''}</span><span class="t">${dur}</span></li>`;
   }).join('')}</ol>`;
 }
 
 /* ---------- confirmation dialog (in the page, not the browser's) ---------- */
 // resolves true when the person chooses ok
-function askConfirm({ title, body, ok = 'OK', cancel = 'キャンセル', danger = false, ic = 'info' }) {
+function askConfirm({ title, body, ok = 'OK', cancel = t('キャンセル', 'Cancel'), danger = false, ic = 'info' }) {
   return new Promise(resolve => {
     const prev = document.activeElement;
     const el = document.createElement('div');
@@ -1436,10 +1475,16 @@ function askConfirm({ title, body, ok = 'OK', cancel = 'キャンセル', danger
     btns[0].focus(); // the safe choice
   });
 }
-const STEPS = { server: 'サーバーをダウンロードしています…', java: '公式の Java をダウンロードしています…', copy: 'ワールドをコピーしています…', upgrade: '古い形式のワールドを新しい形式に直しています…', generate: 'サーバーでチャンクを生成しています…' };
+const STEPS = {
+  get server() { return t('サーバーをダウンロードしています…', 'Downloading the server…'); },
+  get java() { return t('公式の Java をダウンロードしています…', 'Downloading the official Java…'); },
+  get copy() { return t('ワールドをコピーしています…', 'Copying the world…'); },
+  get upgrade() { return t('古い形式のワールドを新しい形式に直しています…', 'Upgrading the old world format…'); },
+  get generate() { return t('サーバーでチャンクを生成しています…', 'Generating chunks with the server…'); },
+};
 function stepCap(st) {
   if (!st.n) return '';
-  if (st.s === 'upgrade' || st.s === 'generate') return `${fmtN(st.d)} / ${fmtN(st.n)} チャンク`;
+  if (st.s === 'upgrade' || st.s === 'generate') return `${fmtN(st.d)} / ${fmtN(st.n)} ${t('チャンク', 'chunks')}`;
   const mb = v => (v / 1048576).toFixed(v < 10485760 ? 1 : 0);
   return `${mb(st.d)} / ${mb(st.n)} MB`;
 }
@@ -1455,41 +1500,41 @@ function renderResult() {
   if (S.view === 'done') {
     const secs = (st.ms || 0) / 1000; // converting chunks only (for the speed)
     const took = j.end && j.start ? (j.end - j.start) / 1000 : secs; // the whole job, upgrade included
-    $('#side-title').textContent = '完了'; $('#side-sub').textContent = '変換が終わりました';
+    $('#side-title').textContent = t('完了', 'Done'); $('#side-sub').textContent = t('変換が終わりました', 'The conversion has finished');
     side.innerHTML = `<div class="prog">
-      <div class="result"><div class="big-icon">${icon('check')}</div><h3>変換が完了しました</h3>
-        <p>「${esc(j.req.name)}」を ${ED[j.req.target]} のワールドとして保存しました。</p></div>
+      <div class="result"><div class="big-icon">${icon('check')}</div><h3>${t('変換が完了しました', 'Conversion complete')}</h3>
+        <p>${t(`「${esc(j.req.name)}」を ${ED[j.req.target]} のワールドとして保存しました。`, `"${esc(j.req.name)}" was saved as a ${ED[j.req.target]} world.`)}</p></div>
       <div class="stats">
-        <div class="stat"><div class="k">変換したチャンク</div><div class="v">${fmtN(st.chunks)}</div></div>
-        <div class="stat"><div class="k">かかった時間</div><div class="v">${fmtDur(took)}</div></div>
-        <div class="stat"><div class="k">平均速度</div><div class="v">${secs > 0 ? fmtN(Math.round((st.chunks + st.skipped) / secs)) : '—'} <small>チャンク/秒</small></div></div>
-        <div class="stat"><div class="k">ブロックエンティティ</div><div class="v">${fmtN(st.blockEntities)}</div></div>
+        <div class="stat"><div class="k">${t('変換したチャンク', 'Converted chunks')}</div><div class="v">${fmtN(st.chunks)}</div></div>
+        <div class="stat"><div class="k">${t('かかった時間', 'Time')}</div><div class="v">${fmtDur(took)}</div></div>
+        <div class="stat"><div class="k">${t('平均速度', 'Average speed')}</div><div class="v">${secs > 0 ? fmtN(Math.round((st.chunks + st.skipped) / secs)) : '—'} <small>${t('チャンク/秒', 'chunks/s')}</small></div></div>
+        <div class="stat"><div class="k">${t('ブロックエンティティ', 'Block entities')}</div><div class="v">${fmtN(st.blockEntities)}</div></div>
       </div>
       ${stepsHTML(j, 'done')}
       ${replacedHTML(j, st)}
-      ${st.failed ? `<div class="errbox">${fmtN(st.failed)} 個のチャンクは変換できませんでした (ログを確認してください)。</div>` : ''}
+      ${st.failed ? `<div class="errbox">${t(`${fmtN(st.failed)} 個のチャンクは変換できませんでした (ログを確認してください)。`, `${fmtN(st.failed)} chunks could not be converted (see the log).`)}</div>` : ''}
       <div class="path">${esc(j.out)}</div>
-      <button class="btn primary big" id="btn-open">${icon('folder')}保存先を開く</button>
-      <button class="btn" id="btn-again">別のワールドを変換する</button>
-      <details class="adv"><summary>ログ${icon('chev', 'chev')}</summary><div class="inner"><div class="log">${j.log.map(logLine).join('')}</div></div></details>
+      <button class="btn primary big" id="btn-open">${icon('folder')}${t('保存先を開く', 'Open the folder')}</button>
+      <button class="btn" id="btn-again">${t('別のワールドを変換する', 'Convert another world')}</button>
+      <details class="adv"><summary>${t('ログ', 'Log')}${icon('chev', 'chev')}</summary><div class="inner"><div class="log">${j.log.map(logLine).join('')}</div></div></details>
     </div>`;
     $('#btn-open').onclick = () => mcOpen(j.out);
   } else {
     const canceled = S.view === 'canceled', paused = S.view === 'paused';
     const gen = !!j.req.generate;
-    $('#side-title').textContent = paused ? '一時停止しました' : canceled ? '中止しました' : 'エラー';
-    $('#side-sub').textContent = paused ? '続きから始められます' : canceled ? '作りかけのものは削除しました' : '変換できませんでした';
-    const msg = paused ? '生成した分は保存してあります。同じワールドをもう一度変換すると、続きから始めます。<br>作りかけの変換先のワールドは削除しました。'
-      : canceled ? (gen ? '作りかけのワールドと、生成したコピーを削除しました。' : '途中まで作成したワールドは削除しました。')
-      : '途中まで作成したワールドは削除しました。' + (gen ? '<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。' : '');
+    $('#side-title').textContent = paused ? t('一時停止しました', 'Paused') : canceled ? t('中止しました', 'Canceled') : t('エラー', 'Error');
+    $('#side-sub').textContent = paused ? t('続きから始められます', 'It can be continued') : canceled ? t('作りかけのものは削除しました', 'Partial results were deleted') : t('変換できませんでした', 'The conversion failed');
+    const msg = paused ? t('生成した分は保存してあります。同じワールドをもう一度変換すると、続きから始めます。<br>作りかけの変換先のワールドは削除しました。', 'What was generated is saved. Converting the same world again continues.<br>The partial converted world was deleted.')
+      : canceled ? (gen ? t('作りかけのワールドと、生成したコピーを削除しました。', 'The partial world and the generated copy were deleted.') : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.'))
+      : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.') + (gen ? t('<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。', '<br>The generated copy is kept; converting the same world again continues.') : '');
     side.innerHTML = `<div class="prog">
       <div class="result"><div class="big-icon ${canceled || paused ? 'cancel' : 'err'}">${icon(paused ? 'pause' : canceled ? 'stop' : 'x')}</div>
-        <h3>${paused ? '一時停止しました' : canceled ? '変換を中止しました' : '変換に失敗しました'}</h3>
+        <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : t('変換に失敗しました', 'Conversion failed')}</h3>
         <p>${msg}</p>
         ${!canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
       ${stepsHTML(j, canceled || paused ? 'stop' : 'fail')}
       <div class="log">${j.log.map(logLine).join('')}</div>
-      <button class="btn primary big" id="btn-retry">${icon('refresh')}設定に戻る</button>
+      <button class="btn primary big" id="btn-retry">${icon('refresh')}${t('設定に戻る', 'Back to the settings')}</button>
     </div>`;
     $('#btn-retry').onclick = () => { S.view = 'setup'; renderSide(); if (S.sel && S.sel.edition === 'java') loadGenInfo(S.sel); };
   }
@@ -1503,28 +1548,27 @@ window.__mc = ev => {
   switch (ev.t) {
     case 'size': S.sizes[ev.path] = ev.size; if (S.loaded) renderGridSoon(); break;
     case 'tables':
-      if (ev.error) { $('#t-src').textContent = 'エラー'; $('#t-ver').textContent = ev.error; }
-      else { $('#t-src').textContent = ev.source; $('#t-ver').textContent = `Java ${ev.java} / 統合版 ${ev.bedrock}`; }
+      S.tables = ev; showTables();
       break;
     case 'log': if (!j) break;
       j.log.push(ev.m);
       if (!j.stopping) { const m = /\]\s*(open|convert|finish)/.exec(ev.m);
-        if (/open .*region files|open database/.test(ev.m)) j.phase = 'チャンクを変換しています…';
-        else if (/convert \d+ chunks/.test(ev.m)) { j.phase = '仕上げています…'; reach(j, 'finish'); }
-        else if (/^target:/.test(ev.m) && j.done === 0) j.phase = 'ワールドを読み込んでいます…';
-        else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = '公式サーバーを終了しています…'; }
-        else if (/^generating \d+ tiles/.test(ev.m)) { reach(j, 'generate'); j.step = { s: 'generate', d: 0, n: 0 }; j.phase = 'サーバーを起動しています…'; }
+        if (/open .*region files|open database/.test(ev.m)) j.phase = t('チャンクを変換しています…', 'Converting chunks…');
+        else if (/convert \d+ chunks/.test(ev.m)) { j.phase = t('仕上げています…', 'Finishing…'); reach(j, 'finish'); }
+        else if (/^target:/.test(ev.m) && j.done === 0) j.phase = t('ワールドを読み込んでいます…', 'Reading the world…');
+        else if (/^upgrade finished/.test(ev.m)) { j.step = null; j.phase = t('公式サーバーを終了しています…', 'Stopping the official server…'); }
+        else if (/^generating \d+ tiles/.test(ev.m)) { reach(j, 'generate'); j.step = { s: 'generate', d: 0, n: 0 }; j.phase = t('サーバーを起動しています…', 'Starting the server…'); }
         else if (/^the server and Java are ready/.test(ev.m)) { stepDone(j, 'prep'); delete j.stepNote.prep; }
-        else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = 'ワールドを読み込んでいます…'; }
+        else if (/^generation finished/.test(ev.m)) { j.step = null; j.phase = t('ワールドを読み込んでいます…', 'Reading the world…'); }
         else if (/^continuing the generation/.test(ev.m)) {
-          j.phase = '前回の続きから生成します…';
+          j.phase = t('前回の続きから生成します…', 'Continuing the earlier generation…');
           const m = /\((\d+) of (\d+) tiles done\)/.exec(ev.m);
-          j.stepNote.copy = '前回のコピーを使います';
-          if (m) j.stepNote.generate = `前回の続きから (${fmtN(+m[1])} / ${fmtN(+m[2])} 区画は済み)`;
+          j.stepNote.copy = ['前回のコピーを使います', 'Using the earlier copy'];
+          if (m) j.stepNote.generate = [`前回の続きから (${fmtN(+m[1])} / ${fmtN(+m[2])} 区画は済み)`, `Continuing (${fmtN(+m[1])} / ${fmtN(+m[2])} tiles done)`];
           reach(j, 'generate'); }
-        else if (/^using the copy generated earlier/.test(ev.m)) { j.stepNote.generate = '前回生成したものを使います'; reach(j, 'convert'); }
-        else if (/^upgrading the world/.test(ev.m)) { reach(j, 'upgrade'); j.step = { s: 'upgrade', d: 0, n: 0 }; j.phase = '公式サーバーを起動しています…'; }
-        else if (/^this world was saved by an old/.test(ev.m)) j.phase = '古い形式のワールドを直す準備をしています…'; }
+        else if (/^using the copy generated earlier/.test(ev.m)) { j.stepNote.generate = ['前回生成したものを使います', 'Using the earlier generation']; reach(j, 'convert'); }
+        else if (/^upgrading the world/.test(ev.m)) { reach(j, 'upgrade'); j.step = { s: 'upgrade', d: 0, n: 0 }; j.phase = t('公式サーバーを起動しています…', 'Starting the official server…'); }
+        else if (/^this world was saved by an old/.test(ev.m)) j.phase = t('古い形式のワールドを直す準備をしています…', 'Preparing to upgrade the old world…'); }
       { const el = $('#log'); if (el) { el.insertAdjacentHTML('beforeend', logLine(ev.m)); el.scrollTop = el.scrollHeight; } }
       break;
     case 'p': if (!j) break;
@@ -1534,14 +1578,14 @@ window.__mc = ev => {
         if (b[0] - a[0] > 300) j.rate = (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
         j.done = ev.d; j.total = ev.n;
         j.step = null; reach(j, 'convert');
-        if (j.done > 0 && /準備|読み込|公式サーバー/.test(j.phase)) j.phase = 'チャンクを変換しています…'; }
+        if (j.done > 0 && !j.converting) { j.converting = true; j.phase = t('チャンクを変換しています…', 'Converting chunks…'); } }
       break;
     case 'step': if (!j || j.stopping) break;
       if (j.stopping) break;
       if (ev.s === 'server' || ev.s === 'java') {
         stepStart(j, 'prep');
         const mb = v => (v / 1048576).toFixed(0);
-        j.stepNote.prep = `${ev.s === 'java' ? 'Java' : 'サーバー'} をダウンロード中 (${mb(ev.d)} / ${mb(ev.n)} MB)`;
+        j.stepNote.prep = [`${ev.s === 'java' ? 'Java' : 'サーバー'} をダウンロード中 (${mb(ev.d)} / ${mb(ev.n)} MB)`, `Downloading ${ev.s === 'java' ? 'Java' : 'the server'} (${mb(ev.d)} / ${mb(ev.n)} MB)`];
         if (j.ss.copy && j.ss.copy.st === 'run') break; // the ring keeps showing the copy
       } else if (ev.s === 'copy') {
         stepStart(j, 'copy');
@@ -1561,9 +1605,9 @@ window.__mc = ev => {
       if (!j) break;
       j.end = j.end || performance.now();
       S.view = ev.ok ? 'done' : ev.paused ? 'paused' : ev.canceled ? 'canceled' : 'error';
-      if (!ev.ok && !ev.canceled && !j.err) j.err = ev.m || '不明なエラー';
+      if (!ev.ok && !ev.canceled && !j.err) j.err = ev.m || t('不明なエラー', 'Unknown error');
       renderSide();
-      if (ev.ok) { toast('変換が完了しました'); loadWorlds(); }
+      if (ev.ok) { toast(t('変換が完了しました', 'Conversion complete')); loadWorlds(); }
       break;
     case 'versions': S.vlists = ev; showUpdateNotice(); if (S.view === 'setup') renderSide(); break;
     case 'ulog': { const el = $('#ulog'); el.insertAdjacentHTML('beforeend', logLine(ev.m)); el.scrollTop = el.scrollHeight; } break;
@@ -1582,7 +1626,7 @@ function showUpdateNotice() {
   const l = S.vlists, p = $('#pill-update');
   const inst = l ? l.java.filter(o => o.installed && o.dataVersion > l.tablesJavaDV).sort((a, b) => b.dataVersion - a.dataVersion)[0] : null;
   p.style.display = inst ? '' : 'none';
-  if (inst) p.innerHTML = `${icon('refresh')}Java ${esc(inst.name)} 用にデータを更新できます`;
+  if (inst) p.innerHTML = `${icon('refresh')}${t(`Java ${esc(inst.name)} 用にデータを更新できます`, `Data can be updated for Java ${esc(inst.name)}`)}`;
 }
 $('#pill-update').onclick = () => openDrawer(true);
 
@@ -1602,6 +1646,30 @@ function applyTheme() {
 }
 darkQuery.addEventListener('change', applyTheme);
 document.querySelectorAll('#theme-seg button').forEach(b => b.onclick = () => setThemePref(b.dataset.v));
+
+/* ---------- language switch ---------- */
+function showTables() {
+  const ev = S.tables;
+  if (!ev) return;
+  if (ev.error) { $('#t-src').textContent = t('エラー', 'Error'); $('#t-ver').textContent = ev.error; }
+  else { $('#t-src').textContent = ev.source; $('#t-ver').textContent = `Java ${ev.java} / ${t('統合版', 'Bedrock')} ${ev.bedrock}`; }
+}
+async function setLang(l) {
+  if (l === LANG) return;
+  LANG = l;
+  try { mcStorage.setItem('mcconv.lang', l); } catch (e) {}
+  applyStatic();
+  if (window.mcSetLang) { try { await mcSetLang(l); } catch (e) {} }
+  showTables(); showUpdateNotice();
+  S.blockIDs = null; // block names come in the chosen language
+  // labels made by Go (game modes, save locations) follow the language too
+  if (S.sel && S.view === 'setup') {
+    try { S.dests = await mcDestinations(S.sel.edition === 'java' ? 'bedrock' : 'java'); } catch (e) {}
+  }
+  if (S.view === 'running') renderRunning(true); else renderSide();
+  loadWorlds();
+}
+document.querySelectorAll('#lang-seg button').forEach(b => b.onclick = () => setLang(b.dataset.v));
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
@@ -1625,25 +1693,27 @@ function loadPrefs() {
 }
 // memory limit in GB: up to 90 % of the installed memory
 function memMaxGB() { return S.totalMem ? Math.max(1, Math.floor(S.totalMem * 0.9 / 1024 * 2) / 2) : 64; }
-function memLabel() { return S.mem > 0 ? `${fmtGB(S.mem / 1024)} GB まで` : '制限なし'; }
+function memLabel() { return S.mem > 0 ? t(`${fmtGB(S.mem / 1024)} GB まで`, `up to ${fmtGB(S.mem / 1024)} GB`) : t('制限なし', 'no limit'); }
 function fmtGB(v) { return (Math.round(v * 10) / 10).toString(); }
 
 $('#btn-update').onclick = async () => {
-  if (S.view === 'running') return toast('変換中は更新できません', true);
+  if (S.view === 'running') return toast(t('変換中は更新できません', 'Cannot update while converting'), true);
   const el = $('#ulog'); el.style.display = ''; el.innerHTML = '';
-  try { await mcUpdateData(); $('#btn-update').disabled = true; $('#btn-update').lastChild.textContent = '更新しています…'; }
+  try { await mcUpdateData(); $('#btn-update').disabled = true; $('#btn-update').lastChild.textContent = t('更新しています…', 'Updating…'); }
   catch (e) { toast(errText(e), true); }
 };
 async function updateFinished(ev) {
-  $('#btn-update').disabled = false; $('#btn-update').lastChild.textContent = 'インストール済みのゲームから更新';
-  if (ev.ok) { await mcState(); toast('データを更新しました'); }
-  else toast('更新に失敗しました: ' + (ev.m || ''), true);
+  $('#btn-update').disabled = false; $('#btn-update').lastChild.textContent = t('インストール済みのゲームから更新', 'Update from the installed games');
+  if (ev.ok) { await mcState(); toast(t('データを更新しました', 'The data was updated')); }
+  else toast(t('更新に失敗しました: ', 'Update failed: ') + (ev.m || ''), true);
 }
 $('#btn-data').onclick = () => mcOpen(S.dataDir);
 
 /* ---------- start ---------- */
 (async () => {
   applyTheme();
+  applyStatic();
+  if (window.mcSetLang) { try { await mcSetLang(LANG); } catch (e) {} }
   renderGrid(); renderSide();
   try {
     const st = await mcState();
