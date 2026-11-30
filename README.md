@@ -51,7 +51,7 @@ Java版 は、そのバージョンを公式ランチャーで一度起動して
 |---|---|
 | 書き出すワールド | Java版 26.3 (1.21.1〜26.2 も選べます) / 統合版 最新版 (インストール済みの統合版、なければ 1.26.60) |
 | 読み込めるワールド | Java版 1.21.1〜26.3 (1.12.2〜1.21.0 は公式サーバーで直してから。下記) / 統合版 1.18 以降 |
-| OS | Windows 10 / 11 (画面表示に WebView2 を使います。Windows 11 には標準で入っています) |
+| OS | Windows 10 / 11 (画面表示に WebView2 を使います。Windows 11 には標準で入っています)<br>Linux (x64 / ARM64。[コマンドライン](#linux-で使う)のみ) |
 
 Java版 の新しいバージョン向けには、mcconv が書き方を知っている形式 (26.2) で書き出し、ゲームが開くときに自動で新しい形式へ更新します。
 
@@ -171,6 +171,23 @@ mcconv update-data          (ゲームのアップデート後に対応表を更
 | `-accept-eula` | Minecraft の利用規約 ([EULA](https://aka.ms/MinecraftEULA)) に同意する (`-upgrade-old`・`-generate` に必要) |
 | `-data DIR` | 設定・更新データのフォルダ (既定: exe と同じ場所の `mcconv-data`) |
 
+### Linux で使う
+
+Linux 用は画面のないコマンドライン版です。サーバーの上で、そのままワールドを変換できます。
+
+1. [Releases](../../releases) から `mcconv-linux-x64.tar.gz` (ARM の場合は `mcconv-linux-arm64.tar.gz`) をダウンロードして展開します。ほかのライブラリは要りません。
+2. 上の「コマンドラインで使う」と同じように実行します。
+
+```
+tar -xzf mcconv-linux-x64.tar.gz
+./mcconv/mcconv -name "My World" world_java world_bedrock
+```
+
+- `-generate` と `-upgrade-old` は Windows と同じです。使える Java が見つからなければ、Mojang 公式の Java をダウンロードして使います。
+- 生成中に Ctrl+C を押すと、一時停止になります (生成した分を保存してから止まります)。生成に使うサーバーには Ctrl+C が届かず、mcconv が止まるとサーバーも止まります。
+- ゲームやサーバーが開いたままのワールド (`session.lock` / `db/LOCK` にロックがある) は、変換を始める前に止めます。
+- 使うスレッド数の初期値、サーバーの台数の自動選択、空き容量の確認は、Linux の CPU・メモリ (コンテナのメモリ上限も)・ディスクの情報を使います。
+
 ### 設定ファイル (mcconv-data フォルダ)
 
 - `versions.json` コマンドラインで書き出す Java版 のバージョン (画面では変換ごとに選びます。統合版は常に最新版で書き出します)
@@ -254,7 +271,14 @@ C コンパイラ (MinGW-w64 の gcc など) があると、zlib / deflate の�
 `GOEXPERIMENT=simd` を付けると、ブロック番号のビット詰め (`internal/bitpack`) に CPU の SIMD 命令 (AVX2) を使う版になります。付けなくてもビルドでき、その場合や AVX2 のない CPU では通常の処理で動きます。
 
 `-H windowsgui` を付けると、ダブルクリックしたときに黒いコンソール画面が出ません (コマンドラインで実行した場合の出力はそのまま表示されます)。
-GitHub でタグ (`v1.0.0` など) を push すると、Actions がビルドして Releases に zip を公開します (`.github/workflows/release.yml`)。
+
+Linux 用 (コマンドライン版) は、gcc のある Linux で次のようにビルドします。`-tags netgo,osusergo` と `-extldflags=-static` で、ほかのライブラリが要らない 1 つのファイルになります。
+
+```
+GOEXPERIMENT=simd CGO_ENABLED=1 go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o mcconv ./cmd/mcconv
+```
+
+GitHub でタグ (`v1.0.0` など) を push すると、Actions がビルドして Releases に Windows 用の zip と Linux 用の tar.gz を公開します (`.github/workflows/release.yml`)。
 
 アイコンとマニフェスト (`cmd/mcconv/rsrc_windows_*.syso`) を作り直すとき:
 

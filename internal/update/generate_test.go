@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -239,17 +240,23 @@ func TestCheckSpace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "level.dat"), make([]byte, 4096), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// free space is faked: the test machine's own disk (a small /tmp, say) must not matter
+	defer func(f func(string) (int64, bool)) { freeBytes = f }(freeBytes)
 	// a tiny world fits
+	freeBytes = func(string) (int64, bool) { return 100 << 30, true }
 	if err := CheckSpace(SpaceJob{Source: src, Output: filepath.Join(dir, "out"), Generate: true}); err != nil {
 		t.Fatal(err)
 	}
 	// a drive with 1 MB free is too small for a 4 KB world plus the margin
-	defer func(f func(string) (int64, bool)) { freeBytes = f }(freeBytes)
 	freeBytes = func(string) (int64, bool) { return 1 << 20, true }
 	err := CheckSpace(SpaceJob{Source: src, Output: filepath.Join(dir, "out"), Generate: true})
 	var se *SpaceError
 	if !errors.As(err, &se) || se.Free != 1<<20 || se.Need < 512<<20 {
 		t.Errorf("full drive: %v", err)
+	}
+	// the message names a drive ("C:") on Windows, a folder elsewhere (not a device number)
+	if runtime.GOOS != "windows" && se != nil && !strings.HasPrefix(se.Drive, dir) {
+		t.Errorf("drive %q is not a folder under %s", se.Drive, dir)
 	}
 	if s := FormatBytes(3 << 30); s != "3.0 GB" {
 		t.Errorf("FormatBytes: %s", s)

@@ -52,7 +52,7 @@ For Java Edition, launch that version once in the official launcher first.
 |---|---|
 | Worlds written | Java 26.3 (1.21.1 to 26.2 can also be chosen) / the newest Bedrock (the installed game, else 1.26.60) |
 | Worlds read | Java 1.21.1 to 26.3 (1.12.2 to 1.21.0 after an upgrade with the official server, see below) / Bedrock 1.18 or later |
-| OS | Windows 10 / 11 (the window uses WebView2, which is built into Windows 11) |
+| OS | Windows 10 / 11 (the window uses WebView2, which is built into Windows 11)<br>Linux (x64 / ARM64, [command line](#on-linux) only) |
 
 For newer Java versions, mcconv writes the newest save format it knows (26.2), and the game upgrades the world to its own format when it opens it.
 
@@ -172,6 +172,23 @@ The edition of the input is detected automatically and it is converted to the ot
 | `-accept-eula` | Accept the Minecraft [EULA](https://aka.ms/MinecraftEULA) (needed for `-upgrade-old` and `-generate`) |
 | `-data DIR` | Folder for settings and updated data (default: `mcconv-data` next to the exe) |
 
+### On Linux
+
+The Linux build is the command line without a window, so worlds can be converted right on a server.
+
+1. Download `mcconv-linux-x64.tar.gz` (on ARM, `mcconv-linux-arm64.tar.gz`) from [Releases](../../releases) and extract it. No other libraries are needed.
+2. Run it as described under "Command line" above.
+
+```
+tar -xzf mcconv-linux-x64.tar.gz
+./mcconv/mcconv -name "My World" world_java world_bedrock
+```
+
+- `-generate` and `-upgrade-old` work as on Windows. When no suitable Java is found, Mojang's official Java is downloaded.
+- Ctrl+C while generating pauses (what was generated is saved first). The server used for generating does not get the Ctrl+C, and it stops when mcconv stops.
+- A world that a game or server still has open (a lock on `session.lock` / `db/LOCK`) is refused before converting.
+- The default thread count, the automatic server count and the free space check use Linux's CPU, memory (including a container's memory limit) and disk information.
+
 ### Settings files (mcconv-data folder)
 
 - `versions.json` the Java version the command line writes (the window asks for each conversion; Bedrock is always written for the newest version)
@@ -255,7 +272,13 @@ With a C compiler (such as MinGW-w64 gcc), the build uses [libdeflate](https://g
 `GOEXPERIMENT=simd` makes the bit packing of block indices (`internal/bitpack`) use the CPU's SIMD instructions (AVX2). It builds without it too; then, and on CPUs without AVX2, the normal code is used.
 
 `-H windowsgui` stops a black console window from appearing on double-click (output is still shown when run from a command line).
-Pushing a tag (such as `v1.0.0`) to GitHub makes Actions build the exe and publish a zip on Releases (`.github/workflows/release.yml`).
+The Linux build (command line) is built on a Linux with gcc like this. `-tags netgo,osusergo` and `-extldflags=-static` make one file that needs no other libraries.
+
+```
+GOEXPERIMENT=simd CGO_ENABLED=1 go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o mcconv ./cmd/mcconv
+```
+
+Pushing a tag (such as `v1.0.0`) to GitHub makes Actions build and publish a zip for Windows and tar.gz files for Linux on Releases (`.github/workflows/release.yml`).
 
 To rebuild the icon and manifest (`cmd/mcconv/rsrc_windows_*.syso`):
 

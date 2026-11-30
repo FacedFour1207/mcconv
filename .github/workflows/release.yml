@@ -1,7 +1,7 @@
 name: release
 
-# Push a tag such as v1.0.0 to build mcconv.exe and publish it on the
-# Releases page.
+# Push a tag such as v1.0.0 to build mcconv (Windows app, Linux command line)
+# and publish it on the Releases page.
 on:
   push:
     tags: ["v*"]
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  windows:
     runs-on: windows-latest
     env:
       GOEXPERIMENT: simd # SIMD bit packing (internal/bitpack)
@@ -30,15 +30,61 @@ jobs:
           go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o dist/mcconv/mcconv.exe ./cmd/mcconv
           Copy-Item README.md, README.en.md, LICENSE, THIRD_PARTY_NOTICES.md dist/mcconv/
           Compress-Archive -Path dist/mcconv/* -DestinationPath dist/mcconv-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcconv-windows-x64
+          path: dist/mcconv-windows-x64.zip
+
+  # command line only; one static binary that runs on any Linux of that CPU
+  linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      GOEXPERIMENT: simd
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build
+        run: |
+          mkdir -p dist/mcconv
+          go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o dist/mcconv/mcconv ./cmd/mcconv
+          file dist/mcconv/mcconv
+          cp README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md dist/mcconv/
+          tar -czf dist/mcconv-linux-${{ matrix.arch }}.tar.gz -C dist mcconv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcconv-linux-${{ matrix.arch }}
+          path: dist/mcconv-linux-${{ matrix.arch }}.tar.gz
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         # notes from .github/release-notes/<tag>.md if present, else generated
         run: |
-          $notes = ".github/release-notes/${{ github.ref_name }}.md"
-          if (Test-Path $notes) {
-            gh release create "${{ github.ref_name }}" dist/mcconv-windows-x64.zip --title "mcconv ${{ github.ref_name }}" --notes-file $notes
-          } else {
-            gh release create "${{ github.ref_name }}" dist/mcconv-windows-x64.zip --title "mcconv ${{ github.ref_name }}" --generate-notes
-          }
+          ls -l dist
+          notes=".github/release-notes/${{ github.ref_name }}.md"
+          if [ -f "$notes" ]; then
+            gh release create "${{ github.ref_name }}" dist/* --title "mcconv ${{ github.ref_name }}" --notes-file "$notes"
+          else
+            gh release create "${{ github.ref_name }}" dist/* --title "mcconv ${{ github.ref_name }}" --generate-notes
+          fi

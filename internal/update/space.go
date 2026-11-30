@@ -123,7 +123,8 @@ func CheckSpace(j SpaceJob) error {
 		}
 		if n := need[v] + spaceMargin; free < n {
 			drive := v
-			if drive == "" {
+			if runtime.GOOS != "windows" {
+				// v is a device number there: name the folder instead
 				drive = filepath.Dir(where[v])
 			}
 			return &SpaceError{Drive: drive, Need: n, Free: free}

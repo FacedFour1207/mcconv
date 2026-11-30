@@ -20,3 +20,27 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o mcconv.exe ./cmd/mcconv
+
+  # the command-line build for Linux (x64 and ARM), built the same way as the release
+  test-linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      GOEXPERIMENT: simd
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o mcconv ./cmd/mcconv
+      - name: Runs
+        run: |
+          file mcconv
+          ./mcconv -h > help.txt 2>&1 || true # -h exits with 2
+          head -3 help.txt
+          grep -q "usage: mcconv" help.txt
