@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // Versions describes the game versions written to converted worlds.
@@ -64,13 +65,37 @@ type Config struct {
 	Overrides Overrides
 }
 
-// DefaultDir returns "<executable dir>/mcconv-data".
+// DefaultDir returns "<executable dir>/mcconv-data". Elsewhere than on
+// Windows the program usually sits in a folder the user cannot write to
+// (/usr/local/bin), so there it is used only if it already exists, else
+// $XDG_DATA_HOME/mcconv (~/.local/share/mcconv).
 func DefaultDir() string {
 	exe, err := os.Executable()
 	if err != nil {
+		exe = ""
+	}
+	home, _ := os.UserHomeDir()
+	return defaultDir(runtime.GOOS, exe, home, os.Getenv("XDG_DATA_HOME"))
+}
+
+func defaultDir(goos, exe, home, xdgData string) string {
+	if exe == "" {
 		return "mcconv-data"
 	}
-	return filepath.Join(filepath.Dir(exe), "mcconv-data")
+	next := filepath.Join(filepath.Dir(exe), "mcconv-data")
+	if goos == "windows" {
+		return next
+	}
+	if fi, err := os.Stat(next); err == nil && fi.IsDir() {
+		return next
+	}
+	if xdgData != "" && filepath.IsAbs(xdgData) {
+		return filepath.Join(xdgData, "mcconv")
+	}
+	if home != "" {
+		return filepath.Join(home, ".local", "share", "mcconv")
+	}
+	return next
 }
 
 // File returns the path of a data file if it exists.
