@@ -20,12 +20,72 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o mcconv.exe ./cmd/mcconv
-      - name: Build for ARM64 (no cgo, as in the release)
+
+  # Windows ARM64: cross-compiled on Linux with llvm-mingw (as in the
+  # release), then the test programs run on a real Windows ARM64 machine
+  build-windows-arm64:
+    runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: simd
+      CGO_ENABLED: "1"   # libdeflate, built by llvm-mingw
+      GOOS: windows
+      GOARCH: arm64
+      CC: aarch64-w64-mingw32-clang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: llvm-mingw (C compiler for Windows ARM64)
+        run: |
+          f=llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
+          curl -sSfL -o "$RUNNER_TEMP/$f.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$f.tar.xz"
+          echo "919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926  $RUNNER_TEMP/$f.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/$f.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$f/bin" >> "$GITHUB_PATH"
+      - run: go vet ./...
+      - run: |
+          mkdir -p out/tests
+          go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o out/mcconv.exe ./cmd/mcconv
+          go test -c -o out/tests/ ./...
+          ls -l out out/tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-ci
+          path: out
+
+  test-windows-arm64:
+    needs: build-windows-arm64
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4 # the tests read files next to their source
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-ci
+          path: out
+      - name: Built for ARM64 with libdeflate
         shell: pwsh
         run: |
-          $env:GOARCH = "arm64"; $env:CGO_ENABLED = "0"
-          go vet ./...
-          go build -trimpath -ldflags "-H windowsgui -s -w" -o mcconv-arm64.exe ./cmd/mcconv
+          $info = go version -m out/mcconv.exe
+          $info | Select-String "GOARCH|CGO_ENABLED"
+          if (-not ($info -match "GOARCH=arm64") -or -not ($info -match "CGO_ENABLED=1")) { exit 1 }
+      - name: Run the tests on ARM64
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($t in Get-ChildItem out/tests/*.test.exe) {
+            $pkg = $t.BaseName -replace '\.test$', ''
+            $dir = Get-ChildItem -Recurse -Directory -Path internal, cmd -Filter $pkg | Select-Object -First 1
+            if (-not $dir) { Write-Host "no folder for $pkg"; $failed++; continue }
+            Push-Location $dir.FullName
+            & $t.FullName
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAILED: $pkg"; $failed++ } else { Write-Host "ok: $pkg" }
+            Pop-Location
+          }
+          if ($failed) { exit 1 }
 
   # the command-line build for Linux (x64 and ARM), built the same way as the release
   test-linux:

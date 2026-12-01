@@ -31,19 +31,45 @@ jobs:
           go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o dist/mcconv/mcconv.exe ./cmd/mcconv
           Copy-Item README.md, README.en.md, LICENSE, THIRD_PARTY_NOTICES.md dist/mcconv/
           Compress-Archive -Path dist/mcconv/* -DestinationPath dist/mcconv-windows-x64.zip
-          # ARM64: cross-compiled without cgo (no ARM64 gcc here), so the
-          # Go deflate is used instead of libdeflate
-          New-Item -ItemType Directory -Force dist/arm64/mcconv | Out-Null
-          $env:GOARCH = "arm64"; $env:CGO_ENABLED = "0"
-          go build -trimpath -ldflags "-H windowsgui -s -w" -o dist/arm64/mcconv/mcconv.exe ./cmd/mcconv
-          Copy-Item README.md, README.en.md, LICENSE, THIRD_PARTY_NOTICES.md dist/arm64/mcconv/
-          Compress-Archive -Path dist/arm64/mcconv/* -DestinationPath dist/mcconv-windows-arm64.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: mcconv-windows
-          path: |
-            dist/mcconv-windows-x64.zip
-            dist/mcconv-windows-arm64.zip
+          name: mcconv-windows-x64
+          path: dist/mcconv-windows-x64.zip
+
+  # Windows ARM64, cross-compiled with llvm-mingw (libdeflate included);
+  # ci.yml runs its tests on a Windows ARM64 machine
+  windows-arm64:
+    runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: simd
+      CGO_ENABLED: "1"   # libdeflate, built by llvm-mingw
+      GOOS: windows
+      GOARCH: arm64
+      CC: aarch64-w64-mingw32-clang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: llvm-mingw (C compiler for Windows ARM64)
+        run: |
+          f=llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
+          curl -sSfL -o "$RUNNER_TEMP/$f.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$f.tar.xz"
+          echo "919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926  $RUNNER_TEMP/$f.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/$f.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$f/bin" >> "$GITHUB_PATH"
+      - run: go vet ./...
+      - name: Build
+        run: |
+          mkdir -p dist/mcconv
+          go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o dist/mcconv/mcconv.exe ./cmd/mcconv
+          go version -m dist/mcconv/mcconv.exe | grep -E "GOARCH|CGO_ENABLED"
+          cp README.md README.en.md LICENSE THIRD_PARTY_NOTICES.md dist/mcconv/
+          (cd dist && zip -qr mcconv-windows-arm64.zip mcconv)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcconv-windows-arm64
+          path: dist/mcconv-windows-arm64.zip
 
   # command line only; one static binary that runs on any Linux of that CPU
   linux:
@@ -78,7 +104,7 @@ jobs:
           path: dist/mcconv-linux-${{ matrix.arch }}.tar.gz
 
   publish:
-    needs: [windows, linux]
+    needs: [windows, windows-arm64, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
