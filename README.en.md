@@ -195,7 +195,7 @@ About the window:
 
 Also:
 
-- `-generate` and `-upgrade-old` work as on Windows. When no suitable Java is found, Mojang's official Java is downloaded.
+- `-generate` and `-upgrade-old` work as on Windows. When no suitable Java is found, Mojang's official Java is downloaded. Mojang has none for ARM (a Raspberry Pi, for example), so there [Eclipse Temurin](https://adoptium.net/) Java 25 (about 60 MB) is downloaded from Adoptium.
 - Ctrl+C while generating pauses (what was generated is saved first). The server used for generating does not get the Ctrl+C, and it stops when mcconv stops.
 - A world that a game or server still has open (a lock on `session.lock` / `db/LOCK`) is refused before converting.
 - The default thread count, the automatic server count and the free space check use Linux's CPU, memory (including a container's memory limit) and disk information.

@@ -315,10 +315,18 @@ func findJavaRuntime(component string, major int) (string, error) {
 	return "", fmt.Errorf("no Java %d runtime found: start Minecraft Java Edition once with the official launcher (it installs one) or install Java %d", major, major)
 }
 
-// javaMajor reads JAVA_VERSION from the runtime's release file.
+// javaMajor reads JAVA_VERSION from the runtime's release file. A runtime
+// built for another CPU (OS_ARCH) counts as none: on a Raspberry Pi an x64
+// runtime cannot start. Links such as /usr/bin/java are followed first.
 func javaMajor(exe string) int {
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(exe)), "release"))
 	if err != nil {
+		return 0
+	}
+	if m := regexp.MustCompile(`(?m)^OS_ARCH="([^"]*)"`).FindSubmatch(b); m != nil && !archMatches(string(m[1])) {
 		return 0
 	}
 	m := regexp.MustCompile(`JAVA_VERSION="(\d+)`).FindSubmatch(b)
@@ -327,4 +335,28 @@ func javaMajor(exe string) int {
 	}
 	n, _ := strconv.Atoi(string(m[1]))
 	return n
+}
+
+// archMatches reports whether a Java OS_ARCH names this program's CPU
+// (unknown names are accepted).
+func archMatches(a string) bool {
+	names := map[string][]string{
+		"amd64": {"amd64", "x86_64", "x64"},
+		"arm64": {"aarch64", "arm64"},
+		"386":   {"x86", "i386", "i586", "i686"},
+		"arm":   {"arm", "aarch32"},
+	}
+	a = strings.ToLower(a)
+	known := false
+	for goarch, l := range names {
+		for _, n := range l {
+			if n == a {
+				if goarch == runtime.GOARCH {
+					return true
+				}
+				known = true
+			}
+		}
+	}
+	return !known
 }

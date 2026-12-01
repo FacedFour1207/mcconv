@@ -80,6 +80,8 @@
       return;
     }
     var f = files[0];
+    var busy = window.__mcBusy || function () {};
+    busy(t('ファイルを確認しています…', 'Checking the file…'), f.name);
     // first ask whether the file and its unpacked world fit in mcconv's
     // temporary folder, so nothing is written when they do not
     zipIndexAt(f)
@@ -88,16 +90,44 @@
         return fetch('/upload-check?size=' + f.size + '&at=' + at, { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f.slice(at) })
           .then(function (r) { if (r.status === 507) return r.text().then(function (s) { throw { full: s }; }); });
       })
-      .then(function () { return fetch('/upload?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f }); })
-      .then(function (r) {
-        if (r.ok) return r.json();
-        return r.text().then(function (s) { throw r.status === 507 ? { full: s } : new Error(s); });
+      .then(function () { return send(f, busy); })
+      .then(function (j) {
+        busy(t('ワールドを読み込んでいます…', 'Reading the world…'), f.name);
+        if (window.__mc) window.__mc({ t: 'drop', paths: [j.path] });
       })
-      .then(function (j) { if (window.__mc) window.__mc({ t: 'drop', paths: [j.path] }); })
       .catch(function (e) {
+        busy(null);
         window.alert(e && e.full ? e.full : t('ファイルを読めませんでした: ', 'Could not read the file: ') + (e && e.message || e));
       });
   };
+
+  // send posts the file to mcconv, showing how much has gone (fetch cannot
+  // tell that, XMLHttpRequest can)
+  function send(f, busy) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open('POST', '/upload?name=' + encodeURIComponent(f.name));
+      x.setRequestHeader('X-Mcconv', '1');
+      x.upload.onprogress = function (e) {
+        var total = e.lengthComputable ? e.total : f.size;
+        busy(t('ファイルを受け取っています… ', 'Receiving the file… ') + Math.floor(e.loaded * 100 / Math.max(total, 1)) + '%',
+          size(e.loaded) + ' / ' + size(total) + ' — ' + f.name);
+      };
+      x.onload = function () {
+        if (x.status === 200) {
+          try { resolve(JSON.parse(x.responseText)); } catch (err) { reject(err); }
+        } else reject(x.status === 507 ? { full: x.responseText } : new Error(x.responseText || x.statusText));
+      };
+      x.onerror = function () { reject(new Error(t('mcconv につながりません', 'mcconv cannot be reached'))); };
+      x.send(f);
+    });
+  }
+
+  function size(n) {
+    var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + u[i];
+  }
 
   // zipIndexAt finds where the list of files of a zip starts (null when it
   // cannot tell; then the check is skipped)

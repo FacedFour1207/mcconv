@@ -194,7 +194,7 @@ tar -xzf mcconv-linux-x64.tar.gz
 
 そのほか:
 
-- `-generate` と `-upgrade-old` は Windows と同じです。使える Java が見つからなければ、Mojang 公式の Java をダウンロードして使います。
+- `-generate` と `-upgrade-old` は Windows と同じです。使える Java が見つからなければ、Mojang 公式の Java をダウンロードして使います。ARM (Raspberry Pi など) は Mojang が配っていないので、[Eclipse Temurin](https://adoptium.net/) の Java 25 (約 60MB) を Adoptium からダウンロードします。
 - 生成中に Ctrl+C を押すと、一時停止になります (生成した分を保存してから止まります)。生成に使うサーバーには Ctrl+C が届かず、mcconv が止まるとサーバーも止まります。
 - ゲームやサーバーが開いたままのワールド (`session.lock` / `db/LOCK` にロックがある) は、変換を始める前に止めます。
 - 使うスレッド数の初期値、サーバーの台数の自動選択、空き容量の確認は、Linux の CPU・メモリ (コンテナのメモリ上限も)・ディスクの情報を使います。

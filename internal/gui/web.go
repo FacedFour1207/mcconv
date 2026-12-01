@@ -266,6 +266,7 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(".mcworld か .zip のファイルを落としてください", "Drop a .mcworld or .zip file"), http.StatusBadRequest)
 		return
 	}
+	s.dropOld()
 	// a file that does not fit is refused before any of it is written
 	if err := dropRoom(r.ContentLength); err != nil {
 		http.Error(w, err.Error(), http.StatusInsufficientStorage)
@@ -340,6 +341,7 @@ func (s *webServer) uploadCheck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	s.dropOld()
 	n, err := unzippedSize(tailReader{at, b}, size)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -386,6 +388,29 @@ func (t tailReader) ReadAt(p []byte, o int64) (int, error) {
 		return n, io.EOF
 	}
 	return n, nil
+}
+
+// dropOld removes the files dropped earlier, with what was unpacked or
+// generated from them, when a new file comes (so they do not count against
+// its room either). Nothing runs while the page takes a new file.
+func (s *webServer) dropOld() {
+	s.mu.Lock()
+	root := s.uploads
+	s.mu.Unlock()
+	if root == "" || s.app.busy() {
+		return
+	}
+	old, _ := os.ReadDir(root)
+	for _, e := range old {
+		os.RemoveAll(filepath.Join(root, e.Name()))
+	}
+}
+
+// isDropped reports whether p is a file dropped on the browser page, kept in
+// a mcconv-drop-* folder in the temporary folder.
+func isDropped(p string) bool {
+	rel, err := filepath.Rel(os.TempDir(), p)
+	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(rel, "mcconv-drop-")
 }
 
 func saveUpload(path string, body io.Reader) error {

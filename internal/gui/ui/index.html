@@ -457,6 +457,11 @@ select.input option:disabled { color: var(--text-3); }
 .dropzone { position: fixed; inset: 10px; z-index: 90; border: 3px dashed var(--accent); border-radius: 22px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(3px); display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .12s; }
 .dropzone.on { opacity: 1; }
 .dropzone div { text-align: center; font-size: 15px; font-weight: 700; color: var(--accent-ink); line-height: 1.7; }
+.loadbox { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(2px); }
+.loadbox[hidden] { display: none; }
+.loadbox > div { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14px; font-weight: 600; color: var(--text); max-width: min(90vw, 460px); }
+.loadbox .sp { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+.loadbox small { display: block; font-weight: 500; color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
 .dropzone small { display: block; font-weight: 500; color: var(--text-2); font-size: 12.5px; }
 .modal-scrim { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(5, 10, 15, .45); backdrop-filter: blur(3px); animation: fadein .15s ease both; }
 .modal { width: min(400px, 100%); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); padding: 22px; display: flex; flex-direction: column; gap: 10px; animation: pop .18s cubic-bezier(.2,.9,.25,1.2) both; }
@@ -786,15 +791,29 @@ async function loadWorlds() {
   renderGrid();
 }
 $('#btn-reload').onclick = loadWorlds;
+// busy shows what is being read (a large file takes a while), or hides it
+// with null; web.js uses it while it sends a dropped file
+const loadbox = document.createElement('div');
+loadbox.className = 'loadbox'; loadbox.hidden = true;
+loadbox.setAttribute('role', 'status'); loadbox.setAttribute('aria-live', 'polite');
+document.body.append(loadbox);
+function busy(text, sub) {
+  if (text == null) { loadbox.hidden = true; return; }
+  loadbox.innerHTML = `<div><span class="sp" aria-hidden="true"></span><span>${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
+  loadbox.hidden = false;
+}
+window.__mcBusy = busy;
 // open a world from a folder or a .mcworld / .zip (picked, or dropped)
 async function openPath(p) {
-  if (!p || S.view === 'running') return;
+  if (!p || S.view === 'running') { busy(null); return; }
+  busy(t('ワールドを読み込んでいます…', 'Reading the world…'), p.split(/[\\/]/).pop());
   try {
     const w = await mcInspect(p);
     if (!allWorlds().some(x => x.path === w.path)) S.extra.unshift(w);
     S.tab = w.edition;
-    select(w);
+    await select(w);
   } catch (e) { toast(errText(e), true); }
+  busy(null);
 }
 $('#btn-pick').onclick = async () => {
   if (S.view === 'running') return;
@@ -1680,7 +1699,9 @@ function renderResult() {
     $('#side-sub').textContent = paused ? t('続きから始められます', 'It can be continued') : canceled ? t('作りかけのものは削除しました', 'Partial results were deleted') : t('変換できませんでした', 'The conversion failed');
     const msg = paused ? t('生成した分は保存してあります。同じワールドをもう一度変換すると、続きから始めます。<br>作りかけの変換先のワールドは削除しました。', 'What was generated is saved. Converting the same world again continues.<br>The partial converted world was deleted.')
       : canceled ? (gen ? t('作りかけのワールドと、生成したコピーを削除しました。', 'The partial world and the generated copy were deleted.') : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.'))
-      : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.') + (gen ? t('<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。', '<br>The generated copy is kept; converting the same world again continues.') : '');
+      : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.') + (j.cleaned
+        ? t('<br>一時フォルダに解凍したワールド' + (gen ? 'と生成したコピー' : '') + 'も削除しました。', '<br>The world unpacked in the temporary folder' + (gen ? ' and the generated copy were' : ' was') + ' deleted too.')
+        : gen ? t('<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。', '<br>The generated copy is kept; converting the same world again continues.') : '');
     side.innerHTML = `<div class="prog">
       <div class="result"><div class="big-icon ${canceled || paused ? 'cancel' : 'err'}">${icon(paused ? 'pause' : canceled ? 'stop' : 'x')}</div>
         <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : t('変換に失敗しました', 'Conversion failed')}</h3>
@@ -1765,12 +1786,13 @@ window.__mc = ev => {
         break;
       }
       j.end = j.end || performance.now();
+      j.cleaned = !!ev.cleaned;
       S.view = ev.ok ? 'done' : ev.canceled ? 'canceled' : 'error';
       if (!ev.ok && !ev.canceled && !j.err) j.err = ev.m || t('不明なエラー', 'Unknown error');
       renderSide();
       if (ev.ok) { toast(t('変換が完了しました', 'Conversion complete')); loadWorlds(); }
       break;
-    case 'drop': if (S.view !== 'running' && ev.paths && ev.paths.length) openPath(ev.paths[0]); break;
+    case 'drop': if (S.view !== 'running' && ev.paths && ev.paths.length) openPath(ev.paths[0]); else busy(null); break;
     case 'pack': if (j && j.export) { j.export.d = ev.d; j.export.n = ev.n; renderExport(j); } break;
     case 'packed': if (j && j.export) { j.export.state = 'done'; j.export.path = ev.path; renderExport(j); toast(t('ファイルとして保存しました', 'Saved as a file')); } break;
     case 'packerr': if (j && j.export) { j.export.state = 'err'; j.export.err = ev.m; renderExport(j); } toast(ev.m, true); break;

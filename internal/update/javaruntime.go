@@ -15,6 +15,9 @@ import (
 // when no suitable Java is installed.
 const javaRuntimeIndex = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
 
+// runtimePlatform is Mojang's name for this system, "" where Mojang has no
+// runtimes (Linux on ARM, e.g. a Raspberry Pi): Eclipse Temurin is used
+// there (temurin.go).
 func runtimePlatform() string {
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "windows/amd64":
@@ -29,8 +32,10 @@ func runtimePlatform() string {
 		return "mac-os"
 	case "linux/386":
 		return "linux-i386"
+	case "linux/amd64":
+		return "linux"
 	}
-	return "linux"
+	return ""
 }
 
 // ownRuntimeJava is the java executable of a runtime downloaded by mcconv.
@@ -38,6 +43,11 @@ func ownRuntimeJava(dataDir, component string) string {
 	exe := "java"
 	if runtime.GOOS == "windows" {
 		exe = "java.exe"
+	}
+	if runtimePlatform() == "" {
+		// its own folder: an x64 runtime from older versions may sit in
+		// runtime/<component> and cannot start here
+		component = "temurin-" + component
 	}
 	return filepath.Join(dataDir, "runtime", component, "bin", exe)
 }
@@ -56,8 +66,12 @@ type runtimeFile struct {
 }
 
 // downloadRuntime installs Mojang's Java runtime <component> into
-// dataDir/runtime/<component>.
-func downloadRuntime(dataDir, component string, progress func(done, total int64)) error {
+// dataDir/runtime/<component>, or Temurin's Java <major> where Mojang has
+// none (see ownRuntimeJava).
+func downloadRuntime(dataDir, component string, major int, progress func(done, total int64)) error {
+	if runtimePlatform() == "" {
+		return downloadTemurin(filepath.Dir(filepath.Dir(ownRuntimeJava(dataDir, component))), major, progress)
+	}
 	b, err := httpGet(javaRuntimeIndex)
 	if err != nil {
 		return err

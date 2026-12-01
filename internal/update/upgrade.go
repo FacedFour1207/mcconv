@@ -267,8 +267,12 @@ func serverJava(dataDir, component string, major int, o *UpgradeOptions) (string
 		}
 		return p, nil
 	}
-	o.logf("no Java %d found: downloading the official Java runtime (%s) from Mojang", major, component)
-	if err := downloadRuntime(dataDir, component, func(done, total int64) { o.progress("java", done, total) }); err != nil {
+	if runtimePlatform() == "" {
+		o.logf("no Java %d found: downloading Eclipse Temurin %d from Adoptium (Mojang has none for this system)", major, major)
+	} else {
+		o.logf("no Java %d found: downloading the official Java runtime (%s) from Mojang", major, component)
+	}
+	if err := downloadRuntime(dataDir, component, major, func(done, total int64) { o.progress("java", done, total) }); err != nil {
 		return "", fmt.Errorf("download Java: %w", err)
 	}
 	if javaMajor(own) < major {

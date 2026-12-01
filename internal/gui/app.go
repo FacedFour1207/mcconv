@@ -44,6 +44,7 @@ type job struct {
 	out      string         // output world ("" for update-data)
 	gen      string         // folder of the generated copy (-generate), else ""
 	unzip    string         // where a .mcworld / .zip input is unpacked, else ""
+	dropped  bool           // the input was dropped on the browser page (temporary folder)
 	canceled bool
 	paused   bool // canceled with Pause: the generated copy is kept
 }
@@ -305,6 +306,7 @@ func (a *App) Start(r StartRequest) (string, error) {
 	}
 	if archive.IsArchive(r.Source) {
 		j.unzip = archive.WorkDir(r.Source)
+		j.dropped = isDropped(r.Source)
 	}
 	return out, a.run(j, args, false)
 }
@@ -391,10 +393,14 @@ func (a *App) run(j *job, args []string, update bool) error {
 				a.emit(map[string]any{"t": "log", "m": "error: could not delete " + j.gen + ": " + err.Error()})
 			}
 		}
-		if canceled && !paused && j.unzip != "" {
-			removeAllPatient(j.unzip, 2*time.Minute) // 中止: the unpacked world too
+		// 中止: the unpacked world too. A dropped file is unpacked in the
+		// temporary folder: after an error that goes as well (with the
+		// generated copy inside it), so a full disk is not kept full
+		cleaned := false
+		if j.unzip != "" && ((canceled && !paused) || (!ok && !canceled && j.dropped)) {
+			cleaned = removeAllPatient(j.unzip, 2*time.Minute) == nil
 		}
-		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "paused": paused, "update": update}
+		ev := map[string]any{"t": "exit", "ok": ok, "canceled": canceled, "paused": paused, "update": update, "cleaned": cleaned && j.dropped}
 		if err != nil && !canceled {
 			ev["m"] = err.Error()
 		}

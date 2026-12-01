@@ -4,9 +4,9 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
-	"fmt"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -292,6 +292,42 @@ func TestWebUploadRoom(t *testing.T) {
 	}
 	if code, _ := post(fmt.Sprintf("/upload-check?size=%d&at=0", len(b)), []byte("not a zip")); code != 400 {
 		t.Errorf("short body: %d", code)
+	}
+	s.cleanup()
+}
+
+// A new drop removes the files dropped before (and what was unpacked from
+// them); only files in mcconv-drop-* folders count as dropped.
+func TestWebDropOld(t *testing.T) {
+	s, base, c, _ := startWeb(t)
+	up := func(name string) string {
+		req, _ := http.NewRequest("POST", base+"/upload?name="+name, strings.NewReader("PK"))
+		req.Header.Set("X-Mcconv", "1")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var out struct{ Path string }
+		json.NewDecoder(r.Body).Decode(&out)
+		return out.Path
+	}
+	first := up("a.zip")
+	os.MkdirAll(first+".mcconv-unzip/world", 0o755) // unpacked by a conversion
+	if !isDropped(first) {
+		t.Errorf("isDropped(%s) = false", first)
+	}
+	second := up("b.zip")
+	if _, err := os.Stat(filepath.Dir(first)); !os.IsNotExist(err) {
+		t.Errorf("the first drop was kept: %v", err)
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Errorf("the new drop: %v", err)
+	}
+	for _, p := range []string{filepath.Join(t.TempDir(), "w.zip"), filepath.Join(os.TempDir(), "w.zip"), filepath.Join(os.TempDir(), "other", "mcconv-drop-1", "w.zip")} {
+		if isDropped(p) {
+			t.Errorf("isDropped(%s) = true", p)
+		}
 	}
 	s.cleanup()
 }
