@@ -189,6 +189,7 @@ About the window:
 - If no browser opens, open the address shown in the terminal. Without a desktop (over SSH, for example) start it with `mcconv gui`; with a fixed port such as `MCCONV_GUI_PORT=8080`, `ssh -L 8080:127.0.0.1:8080` lets the browser on your own PC use it.
 - Folder and file dialogs use zenity or kdialog; without either, you type the path.
 - Only .mcworld and .zip files can be dropped (a browser does not tell where a folder is); use "Open a folder" for folders.
+- A dropped file is received into the temporary folder (usually `/tmp`) and unpacked there. If the file and the unpacked world would not fit, it is refused before anything is written. To use a place with more room, start it like `TMPDIR=~/mcconv-tmp ./mcconv/mcconv`. The files are removed when mcconv ends.
 - The world list shows `~/.minecraft/saves` and the worlds of the Linux Bedrock launcher (mcpelauncher).
 - Settings are saved in `~/.config/mcconv/settings.json`.
 

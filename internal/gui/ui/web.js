@@ -80,9 +80,44 @@
       return;
     }
     var f = files[0];
-    fetch('/upload?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f })
-      .then(function (r) { return r.ok ? r.json() : r.text().then(function (s) { throw new Error(s); }); })
+    // first ask whether the file and its unpacked world fit in mcconv's
+    // temporary folder, so nothing is written when they do not
+    zipIndexAt(f)
+      .then(function (at) {
+        if (at === null || f.size - at > 64 * 1024 * 1024) return;
+        return fetch('/upload-check?size=' + f.size + '&at=' + at, { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f.slice(at) })
+          .then(function (r) { if (r.status === 507) return r.text().then(function (s) { throw { full: s }; }); });
+      })
+      .then(function () { return fetch('/upload?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f }); })
+      .then(function (r) {
+        if (r.ok) return r.json();
+        return r.text().then(function (s) { throw r.status === 507 ? { full: s } : new Error(s); });
+      })
       .then(function (j) { if (window.__mc) window.__mc({ t: 'drop', paths: [j.path] }); })
-      .catch(function (e) { window.alert(t('ファイルを読めませんでした: ', 'Could not read the file: ') + (e && e.message || e)); });
+      .catch(function (e) {
+        window.alert(e && e.full ? e.full : t('ファイルを読めませんでした: ', 'Could not read the file: ') + (e && e.message || e));
+      });
   };
+
+  // zipIndexAt finds where the list of files of a zip starts (null when it
+  // cannot tell; then the check is skipped)
+  function zipIndexAt(f) {
+    var n = Math.min(f.size, 65557);
+    return f.slice(f.size - n).arrayBuffer().then(function (buf) {
+      var v = new DataView(buf);
+      for (var i = buf.byteLength - 22; i >= 0; i--) {
+        if (v.getUint32(i, true) !== 0x06054b50) continue;
+        var at = v.getUint32(i + 16, true);
+        if (at !== 0xffffffff) return at;
+        // ZIP64: the real start is in the ZIP64 end record
+        if (i < 20 || v.getUint32(i - 20, true) !== 0x07064b50) return null;
+        var rec = Number(v.getBigUint64(i - 12, true));
+        return f.slice(rec, rec + 56).arrayBuffer().then(function (b2) {
+          var v2 = new DataView(b2);
+          return b2.byteLength === 56 && v2.getUint32(0, true) === 0x06064b50 ? Number(v2.getBigUint64(48, true)) : null;
+        });
+      }
+      return null;
+    }).catch(function () { return null; });
+  }
 })();

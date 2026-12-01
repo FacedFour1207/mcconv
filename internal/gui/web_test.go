@@ -1,7 +1,10 @@
 package gui
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
+	"fmt"
 	"encoding/json"
 	"errors"
 	"io"
@@ -228,6 +231,69 @@ func TestWebUpload(t *testing.T) {
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Errorf("uploads not removed: %v", err)
 	}
+}
+
+// A dropped file that would not fit in the temporary folder (with its
+// unpacked world) is refused before anything is written.
+func TestWebUploadRoom(t *testing.T) {
+	s, base, c, _ := startWeb(t)
+	var free int64
+	old := tempFree
+	tempFree = func(string) (int64, bool) { return free, true }
+	t.Cleanup(func() { tempFree = old })
+
+	// a zip holding 100 MB of zeros: small to send, large unpacked
+	var zb bytes.Buffer
+	zw := zip.NewWriter(&zb)
+	fw, _ := zw.Create("world/db/big")
+	fw.Write(make([]byte, 100<<20))
+	zw.Close()
+	b := zb.Bytes()
+	at := bytes.LastIndex(b, []byte{0x50, 0x4b, 0x01, 0x02}) // the only file: its directory entry
+	if at < 0 {
+		t.Fatal("no central directory")
+	}
+	post := func(url string, body []byte) (int, string) {
+		req, _ := http.NewRequest("POST", base+url, bytes.NewReader(body))
+		req.Header.Set("X-Mcconv", "1")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		msg, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(msg)
+	}
+	check := func() (int, string) {
+		return post(fmt.Sprintf("/upload-check?size=%d&at=%d", len(b), at), b[at:])
+	}
+	need := int64(len(b)) + 100<<20 + dropMargin
+
+	free = need - 1
+	if code, msg := check(); code != 507 || !strings.Contains(msg, "TMPDIR") {
+		t.Errorf("check with too little room: %d %q", code, msg)
+	}
+	free = need
+	if code, msg := check(); code != 204 {
+		t.Errorf("check with room: %d %q", code, msg)
+	}
+	// the upload itself refuses a file larger than the free space
+	free = int64(len(b)) + dropMargin - 1
+	if code, _ := post("/upload?name=w.zip", b); code != 507 || s.uploads != "" {
+		t.Errorf("upload with too little room: %d, folder %q", code, s.uploads)
+	}
+	free = need
+	if code, _ := post("/upload?name=w.zip", b); code != 200 {
+		t.Errorf("upload with room: %d", code)
+	}
+	// broken requests
+	if code, _ := post("/upload-check?size=10&at=20", nil); code != 400 {
+		t.Errorf("at past the end: %d", code)
+	}
+	if code, _ := post(fmt.Sprintf("/upload-check?size=%d&at=0", len(b)), []byte("not a zip")); code != 400 {
+		t.Errorf("short body: %d", code)
+	}
+	s.cleanup()
 }
 
 func TestWebQuitsWhenIdle(t *testing.T) {

@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"archive/zip"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
@@ -18,6 +19,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mcconv/internal/sysinfo"
+	"mcconv/internal/update"
 )
 
 // The browser front end (Linux): mcconv serves the same page on
@@ -166,6 +170,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.events(w, r)
 	case strings.HasPrefix(r.URL.Path, "/call/") && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
 		s.call(w, r, strings.TrimPrefix(r.URL.Path, "/call/"))
+	case r.URL.Path == "/upload-check" && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
+		s.uploadCheck(w, r)
 	case r.URL.Path == "/upload" && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
 		s.upload(w, r)
 	default:
@@ -260,6 +266,11 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(".mcworld か .zip のファイルを落としてください", "Drop a .mcworld or .zip file"), http.StatusBadRequest)
 		return
 	}
+	// a file that does not fit is refused before any of it is written
+	if err := dropRoom(r.ContentLength); err != nil {
+		http.Error(w, err.Error(), http.StatusInsufficientStorage)
+		return
+	}
 	s.mu.Lock()
 	if s.uploads == "" {
 		d, err := os.MkdirTemp("", "mcconv-drop-")
@@ -285,6 +296,96 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"path": filepath.Join(dir, name)})
+}
+
+// Dropped files are kept in the temporary folder and unpacked next to it,
+// so before the browser sends one it asks whether both fit there. It sends
+// the end of the zip (the list of files) and mcconv adds up their sizes.
+const (
+	dropMargin  = 512 << 20 // left free, as for conversions
+	maxZipIndex = 64 << 20  // largest list of files accepted
+)
+
+// replaced in tests
+var tempFree = sysinfo.FreeBytes
+
+// dropRoom returns an error to show when n bytes (plus a margin) do not fit
+// in the temporary folder.
+func dropRoom(n int64) error {
+	if n <= 0 {
+		return nil
+	}
+	free, ok := tempFree(os.TempDir())
+	if !ok || free >= n+dropMargin {
+		return nil
+	}
+	need, have := update.FormatBytes(n+dropMargin), update.FormatBytes(free)
+	return errors.New(tr(
+		"一時フォルダ ("+os.TempDir()+") の空きが足りないので、ファイルを受け取りませんでした。\n必要: 約 "+need+"　空き: "+have+"\n\nターミナルで解凍してから「フォルダから開く」で選ぶか、空きの多い場所を TMPDIR に指定して mcconv を起動してください (例: TMPDIR=~/mcconv-tmp ./mcconv)。",
+		"There is not enough free space in the temporary folder ("+os.TempDir()+"), so the file was not received.\nNeeded: about "+need+"   Free: "+have+"\n\nUnpack it in a terminal and use \"Open a folder\", or start mcconv with TMPDIR set to a place with more room (e.g. TMPDIR=~/mcconv-tmp ./mcconv)."))
+}
+
+// uploadCheck answers 507 with the message when a dropped zip of ?size=
+// bytes, whose list of files starts at ?at= (the body is the rest of the
+// file from there), would not fit unpacked in the temporary folder.
+func (s *webServer) uploadCheck(w http.ResponseWriter, r *http.Request) {
+	size, err1 := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
+	at, err2 := strconv.ParseInt(r.URL.Query().Get("at"), 10, 64)
+	if err1 != nil || err2 != nil || at < 0 || size <= at || size-at > maxZipIndex {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, size-at+1))
+	if err != nil || int64(len(b)) != size-at {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	n, err := unzippedSize(tailReader{at, b}, size)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := dropRoom(size + n); err != nil {
+		http.Error(w, err.Error(), http.StatusInsufficientStorage)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// unzippedSize adds up the sizes of the files in a zip.
+func unzippedSize(ra io.ReaderAt, size int64) (int64, error) {
+	z, err := zip.NewReader(ra, size)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, f := range z.File {
+		n += int64(f.UncompressedSize64)
+	}
+	return n, nil
+}
+
+// tailReader holds only the part of a file from off to the end. The bytes
+// before it read as zeros: archive/zip reads a little before the list of
+// files while it looks for the end record, which zeros never match.
+type tailReader struct {
+	off int64
+	b   []byte
+}
+
+func (t tailReader) ReadAt(p []byte, o int64) (int, error) {
+	n := 0
+	for ; o < t.off && n < len(p); o, n = o+1, n+1 {
+		p[n] = 0
+	}
+	if o-t.off >= int64(len(t.b)) {
+		return n, io.EOF
+	}
+	m := copy(p[n:], t.b[o-t.off:])
+	if n += m; n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
 }
 
 func saveUpload(path string, body io.Reader) error {
