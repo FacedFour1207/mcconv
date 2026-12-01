@@ -29,10 +29,12 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 1 {
-		// double-clicked: open the GUI
-		hideOwnConsole()
-		if err := gui.Run(); err != nil {
+	if len(os.Args) == 1 || (len(os.Args) == 2 && os.Args[1] == "gui") {
+		// double-clicked (or "mcconv gui"): open the GUI
+		if len(os.Args) == 1 {
+			hideOwnConsole()
+		}
+		if err := gui.Run(len(os.Args) == 2); err != nil {
 			fatal(err)
 		}
 		return

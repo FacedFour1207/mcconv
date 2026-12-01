@@ -1,0 +1,247 @@
+package gui
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCallBinding(t *testing.T) {
+	type pair struct{ A, B int }
+	cases := []struct {
+		f    any
+		args string
+		want any
+		err  string
+	}{
+		{func(a, b int) int { return a + b }, `[2,3]`, 5, ""},
+		{func(p pair) (string, error) { return strings.Repeat("x", p.A+p.B), nil }, `[{"A":1,"B":2}]`, "xxx", ""},
+		{func() error { return errors.New("boom") }, `[]`, nil, "boom"},
+		{func() {}, ``, nil, ""},
+		{func(s string) string { return s }, `[1]`, nil, "argument 1"},
+		{func(s string) string { return s }, `[]`, nil, "0 arguments, want 1"},
+	}
+	for i, c := range cases {
+		got, err := callBinding(c.f, json.RawMessage(c.args))
+		if c.err != "" {
+			if err == nil || !strings.Contains(err.Error(), c.err) {
+				t.Errorf("%d: error %v, want %q", i, err, c.err)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%d: %v, %v; want %v", i, got, err, c.want)
+		}
+	}
+}
+
+// startWeb runs a server with a test binding and returns its address and
+// a client that has opened the page with the key.
+func startWeb(t *testing.T) (*webServer, string, *http.Client, chan struct{}) {
+	t.Helper()
+	store := openUIStore(filepath.Join(t.TempDir(), "settings.json"))
+	s := newWebServer(store, "mcconv <test>", map[string]any{"dialog": false}, func(*App) map[string]any {
+		return map[string]any{"mcAdd": func(a, b int) int { return a + b }}
+	})
+	l, url, err := s.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() { s.serveUntilIdle(l, stop, time.Hour, time.Hour); close(done) }()
+	t.Cleanup(func() { close(stop); <-done })
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	r, err := c.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != 200 || r.Request.URL.RawQuery != "" {
+		t.Fatalf("opening %s: %d %s", url, r.StatusCode, r.Request.URL)
+	}
+	return s, "http://" + s.addr, c, done
+}
+
+func TestWebPage(t *testing.T) {
+	_, base, c, _ := startWeb(t)
+	r, err := c.Get(base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	page := string(b)
+	for _, want := range []string{"<title>mcconv &lt;test&gt;</title>", `"mcAdd"`, `"mcStart"`, `"dialog":false`, "window.__mcUpload"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+	if strings.Contains(page, webPlaceholder) || strings.Contains(page, storePlaceholder) {
+		t.Error("placeholders left in the page")
+	}
+}
+
+func TestWebRefusesStrangers(t *testing.T) {
+	s, base, _, _ := startWeb(t)
+	get := func(c *http.Client, req *http.Request) int {
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		return r.StatusCode
+	}
+	// no key
+	req, _ := http.NewRequest("GET", base+"/", nil)
+	if code := get(http.DefaultClient, req); code != 403 {
+		t.Errorf("without the key: %d", code)
+	}
+	// wrong key
+	req, _ = http.NewRequest("GET", base+"/?k=nope", nil)
+	if code := get(http.DefaultClient, req); code != 403 {
+		t.Errorf("with a wrong key: %d", code)
+	}
+	// another host name (DNS rebinding), even with the right key
+	req, _ = http.NewRequest("GET", base+"/?k="+s.key, nil)
+	req.Host = "evil.example:80"
+	if code := get(http.DefaultClient, req); code != 403 {
+		t.Errorf("another host: %d", code)
+	}
+	// a call without the key
+	req, _ = http.NewRequest("POST", base+"/call/mcAdd", strings.NewReader("[1,2]"))
+	req.Header.Set("X-Mcconv", "1")
+	if code := get(http.DefaultClient, req); code != 403 {
+		t.Errorf("call without the key: %d", code)
+	}
+}
+
+func call(t *testing.T, c *http.Client, base, name, args string, header bool) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", base+"/call/"+name, strings.NewReader(args))
+	if header {
+		req.Header.Set("X-Mcconv", "1")
+	}
+	r, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	var out map[string]any
+	json.NewDecoder(r.Body).Decode(&out)
+	return r.StatusCode, out
+}
+
+func TestWebCall(t *testing.T) {
+	_, base, c, _ := startWeb(t)
+	if code, out := call(t, c, base, "mcAdd", "[2,40]", true); code != 200 || out["r"] != 42.0 {
+		t.Errorf("mcAdd: %d %v", code, out)
+	}
+	if code, out := call(t, c, base, "mcAdd", `["x",1]`, true); code != 200 || out["e"] == nil {
+		t.Errorf("bad argument: %d %v", code, out)
+	}
+	if code, _ := call(t, c, base, "mcNothing", "[]", true); code != 404 {
+		t.Errorf("unknown name: %d", code)
+	}
+	// a form on another site cannot set the header
+	if code, _ := call(t, c, base, "mcAdd", "[1,1]", false); code != 404 {
+		t.Errorf("without the header: %d", code)
+	}
+	// settings are saved through the shared bindings
+	if code, out := call(t, c, base, "mcStoreSet", `["mcconv.theme","dark"]`, true); code != 200 || out["e"] != nil {
+		t.Errorf("mcStoreSet: %d %v", code, out)
+	}
+}
+
+func TestWebEvents(t *testing.T) {
+	s, base, c, _ := startWeb(t)
+	r, err := c.Get(base + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	br := bufio.NewReader(r.Body)
+	if l, _ := br.ReadString('\n'); !strings.HasPrefix(l, ": hello") {
+		t.Fatalf("first line %q", l)
+	}
+	if d, was := s.idle(); d != 0 || !was {
+		t.Errorf("idle with a page open: %v %v", d, was)
+	}
+	s.broadcast(map[string]any{"t": "log", "m": "hi"})
+	for {
+		l, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(l, "data: ") {
+			if strings.TrimSpace(l) != `data: {"m":"hi","t":"log"}` {
+				t.Errorf("event %q", l)
+			}
+			break
+		}
+	}
+}
+
+func TestWebUpload(t *testing.T) {
+	s, base, c, _ := startWeb(t)
+	up := func(name, body string) (int, string) {
+		req, _ := http.NewRequest("POST", base+"/upload?name="+name, strings.NewReader(body))
+		req.Header.Set("X-Mcconv", "1")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var out struct{ Path string }
+		json.NewDecoder(r.Body).Decode(&out)
+		return r.StatusCode, out.Path
+	}
+	code, p := up("My%20World.mcworld", "PK-data")
+	if code != 200 || filepath.Base(p) != "My World.mcworld" {
+		t.Fatalf("upload: %d %q", code, p)
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "PK-data" {
+		t.Errorf("saved file: %q %v", b, err)
+	}
+	// the same name again goes to its own folder
+	if code, p2 := up("My%20World.mcworld", "2"); code != 200 || p2 == p {
+		t.Errorf("second upload: %d %q", code, p2)
+	}
+	// a path in the name stays inside the folder
+	if code, p3 := up("..%2F..%2Fx.zip", "z"); code != 200 || filepath.Dir(filepath.Dir(p3)) != s.uploads {
+		t.Errorf("name with a path: %d %q (folder %s)", code, p3, s.uploads)
+	}
+	if code, _ := up("notes.txt", "x"); code != 400 {
+		t.Errorf("a .txt: %d", code)
+	}
+	root := s.uploads
+	s.cleanup()
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Errorf("uploads not removed: %v", err)
+	}
+}
+
+func TestWebQuitsWhenIdle(t *testing.T) {
+	store := openUIStore(filepath.Join(t.TempDir(), "settings.json"))
+	s := newWebServer(store, "t", nil, func(*App) map[string]any { return nil })
+	l, _, err := s.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { s.serveUntilIdle(l, make(chan struct{}), time.Hour, 500*time.Millisecond); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still serving with no page open")
+	}
+}

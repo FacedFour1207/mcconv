@@ -802,18 +802,20 @@ $('#btn-pick').onclick = async () => {
 };
 /* ---------- drag and drop ---------- */
 // The page cannot see the paths of dropped files: they are posted to Go,
-// which reads them and answers with a "drop" event.
+// which reads them and answers with a "drop" event. In a browser (Linux)
+// the file itself is sent (web.js); folders cannot be dropped there.
 const dropzone = document.createElement('div');
 dropzone.className = 'dropzone';
 document.body.append(dropzone);
 let dragDepth = 0;
-const canDropNow = () => S.view !== 'running' && !!(window.chrome && chrome.webview && chrome.webview.postMessageWithAdditionalObjects);
+const webviewDrop = () => !!(window.chrome && chrome.webview && chrome.webview.postMessageWithAdditionalObjects);
+const canDropNow = () => S.view !== 'running' && (webviewDrop() || !!window.__mcUpload);
 const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
 document.addEventListener('dragenter', e => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   if (++dragDepth === 1 && canDropNow()) {
-    dropzone.innerHTML = `<div>${t('ここに落とすと、そのワールドを開きます', 'Drop to open the world')}<small>${t('ワールドのフォルダ、.mcworld、.zip', 'A world folder, .mcworld or .zip')}</small></div>`;
+    dropzone.innerHTML = `<div>${t('ここに落とすと、そのワールドを開きます', 'Drop to open the world')}<small>${webviewDrop() ? t('ワールドのフォルダ、.mcworld、.zip', 'A world folder, .mcworld or .zip') : t('.mcworld、.zip', '.mcworld or .zip')}</small></div>`;
     dropzone.classList.add('on');
   }
 });
@@ -824,7 +826,8 @@ document.addEventListener('drop', e => {
   e.preventDefault(); // never let the page open the file itself
   dragDepth = 0; dropzone.classList.remove('on');
   if (!canDropNow() || !e.dataTransfer.files.length) return;
-  chrome.webview.postMessageWithAdditionalObjects('mcconv-drop', e.dataTransfer.files);
+  if (webviewDrop()) chrome.webview.postMessageWithAdditionalObjects('mcconv-drop', e.dataTransfer.files);
+  else window.__mcUpload(e.dataTransfer);
 });
 
 $('#btn-pickfile').onclick = async () => {
@@ -1878,6 +1881,12 @@ $('#btn-data').onclick = () => mcOpen(S.dataDir);
   if (window.mcSetLang) { try { await mcSetLang(LANG); } catch (e) {} }
   // drag and drop works when Go could hook the drops
   try { $('#drophint').hidden = !(window.mcCanDrop && await mcCanDrop()); } catch (e) {}
+  if (!webviewDrop() && window.__mcUpload) { // a browser: files only
+    const s = $('#drophint span');
+    s.dataset.ja = '.mcworld・.zip を、この画面にドラッグ&amp;ドロップしても開けます';
+    s.dataset.en = 'You can also drag and drop a .mcworld or .zip onto this window';
+    s.innerHTML = LANG === 'en' ? s.dataset.en : s.dataset.ja;
+  }
   renderGrid(); renderSide();
   try {
     const st = await mcState();

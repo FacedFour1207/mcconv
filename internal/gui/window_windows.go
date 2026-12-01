@@ -1,10 +1,8 @@
 package gui
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
-	"mcconv/internal/sysinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
-
-//go:embed ui/index.html
-var indexHTML string
 
 var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
@@ -41,8 +36,9 @@ var (
 	procGlobalMemStatus = kernel32.NewProc("GlobalMemoryStatusEx")
 )
 
-// Run opens the main window and returns when it is closed.
-func Run() error {
+// Run opens the main window and returns when it is closed (force: started
+// as "mcconv gui", the same on Windows).
+func Run(force bool) error {
 	procSetDpiCtx.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 	scale := 1.0
 	if dpi, _, _ := procGetDpiForSys.Call(); dpi > 0 {
@@ -51,7 +47,7 @@ func Run() error {
 	dataPath := filepath.Join(os.Getenv("LOCALAPPDATA"), "mcconv", "webview")
 	// the page chooses its language later; the title follows the saved choice,
 	// else the Windows display language
-	store := openUIStore(filepath.Join(os.Getenv("LOCALAPPDATA"), "mcconv", "settings.json"))
+	store := openUIStore(settingsPath())
 	lid, _, _ := procUILanguage.Call()
 	ja := lid&0x3ff == 0x11 // LANG_JAPANESE
 	switch store.get("mcconv.lang") {
@@ -105,21 +101,10 @@ func Run() error {
 			panic(err)
 		}
 	}
-	bind("mcState", app.State)
-	bind("mcWorlds", app.Worlds)
-	bind("mcInspect", app.Inspect)
-	bind("mcDestinations", app.Destinations)
-	bind("mcStart", app.Start)
-	bind("mcCancel", app.Cancel)
-	bind("mcPause", app.Pause)
-	bind("mcUpdateData", app.UpdateData)
-	bind("mcSaveVersions", app.SaveVersions)
-	bind("mcBlockIDs", app.BlockIDs)
-	bind("mcCheckReplace", app.CheckReplace)
+	for name, f := range commonBindings(app, store) {
+		bind(name, f)
+	}
 	bind("mcCanDrop", func() bool { return canDrop })
-	bind("mcGenInfo", app.GenInfo)
-	bind("mcCheckSpace", app.CheckSpace)
-	bind("mcDeleteGenerated", app.DeleteGenerated)
 	bind("mcPickFolder", func(title, initial string) string { return pickFolder(hwnd, title, initial) })
 	bind("mcExport", func(dir, target, name string) (string, error) {
 		return app.Export(dir, target, name, func(defName, ext string) string {
@@ -137,8 +122,6 @@ func Run() error {
 	bind("mcOpen", openInExplorer)
 	bind("mcOpenEULA", func() error { return exec.Command("explorer.exe", eulaURL).Start() })
 	bind("mcSetDark", func(dark bool) { setDarkTitleBar(hwnd, dark) })
-	bind("mcStoreSet", store.Set)
-	bind("mcSetLang", app.SetLang)
 	w.SetHtml(store.inject(indexHTML))
 	w.Run()
 	app.shutdown()
@@ -167,9 +150,6 @@ func setDarkTitleBar(hwnd uintptr, dark bool) {
 	}
 	procDwmSetAttr.Call(hwnd, 20, uintptr(unsafe.Pointer(&v)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
 }
-
-// totalMemoryMB returns the installed RAM.
-func totalMemoryMB() int { return sysinfo.TotalMemoryMB() }
 
 // setWindowIcon uses the executable's icon resource (#1) for the window.
 func setWindowIcon(hwnd uintptr) {

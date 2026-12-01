@@ -20,6 +20,12 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -ldflags "-H windowsgui -s -w -extldflags=-static" -o mcconv.exe ./cmd/mcconv
+      - name: Build for ARM64 (no cgo, as in the release)
+        shell: pwsh
+        run: |
+          $env:GOARCH = "arm64"; $env:CGO_ENABLED = "0"
+          go vet ./...
+          go build -trimpath -ldflags "-H windowsgui -s -w" -o mcconv-arm64.exe ./cmd/mcconv
 
   # the command-line build for Linux (x64 and ARM), built the same way as the release
   test-linux:

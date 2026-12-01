@@ -20,7 +20,7 @@ var jaNames struct {
 
 func javaLangJA() map[string]string {
 	jaNames.once.Do(func() {
-		assets := filepath.Join(os.Getenv("APPDATA"), ".minecraft", "assets")
+		assets := filepath.Join(minecraftDir(), "assets")
 		idx, _ := filepath.Glob(filepath.Join(assets, "indexes", "*.json"))
 		// newest index first
 		sort.Slice(idx, func(i, j int) bool { return modTime(idx[i]) > modTime(idx[j]) })

@@ -13,7 +13,7 @@ Minecraft の **Java版のワールドを統合版 (Bedrock) に**、**統合版
 
 ## 使い方
 
-1. [Releases](../../releases) から `mcconv-windows-x64.zip` をダウンロードして、好きな場所に展開します。
+1. [Releases](../../releases) から `mcconv-windows-x64.zip` をダウンロードして、好きな場所に展開します。ARM の PC (Snapdragon など) では `mcconv-windows-arm64.zip` を使います。Linux は[こちら](#linux-で使う)。
 2. `mcconv.exe` をダブルクリックします。
    - 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を押してください (署名のないアプリに出る表示です)。
 3. PC 内の Java版 と 統合版 のワールドが自動で並びます。変換したいワールドをクリックします。
@@ -51,7 +51,7 @@ Java版 は、そのバージョンを公式ランチャーで一度起動して
 |---|---|
 | 書き出すワールド | Java版 26.3 (1.21.1〜26.2 も選べます) / 統合版 最新版 (インストール済みの統合版、なければ 1.26.60) |
 | 読み込めるワールド | Java版 1.21.1〜26.3 (1.12.2〜1.21.0 は公式サーバーで直してから。下記) / 統合版 1.18 以降 |
-| OS | Windows 10 / 11 (画面表示に WebView2 を使います。Windows 11 には標準で入っています)<br>Linux (x64 / ARM64。[コマンドライン](#linux-で使う)のみ) |
+| OS | Windows 10 / 11 (x64 / ARM64。画面表示に WebView2 を使います。Windows 11 には標準で入っています)<br>Linux (x64 / ARM64。画面は[ブラウザで開きます](#linux-で使う)) |
 
 Java版 の新しいバージョン向けには、mcconv が書き方を知っている形式 (26.2) で書き出し、ゲームが開くときに自動で新しい形式へ更新します。
 
@@ -173,15 +173,25 @@ mcconv update-data          (ゲームのアップデート後に対応表を更
 
 ### Linux で使う
 
-Linux 用は画面のないコマンドライン版です。サーバーの上で、そのままワールドを変換できます。
-
 1. [Releases](../../releases) から `mcconv-linux-x64.tar.gz` (ARM の場合は `mcconv-linux-arm64.tar.gz`) をダウンロードして展開します。ほかのライブラリは要りません。
-2. 上の「コマンドラインで使う」と同じように実行します。
+2. `mcconv` を引数なしで起動すると、画面がブラウザで開きます。使い方は Windows と同じです。コマンドラインでも、Windows と同じように変換できます。
 
 ```
 tar -xzf mcconv-linux-x64.tar.gz
-./mcconv/mcconv -name "My World" world_java world_bedrock
+./mcconv/mcconv                                            # 画面をブラウザで開く
+./mcconv/mcconv -name "My World" world_java world_bedrock  # コマンドライン
 ```
+
+画面について:
+- mcconv が自分の PC の中 (127.0.0.1) だけで使える小さなサーバーを立てて、ブラウザで開きます。開いたアドレスには毎回ちがう鍵が付いていて、ほかのサイトやほかの PC からは使えません。
+- ブラウザのタブを閉じると、少しして mcconv も終わります (変換中は、終わるまで続けます)。端末で Ctrl+C を押しても終わります。
+- ブラウザが開かないときは、端末に出るアドレスを開いてください。デスクトップのない環境 (SSH など) では `mcconv gui` で起動します。`MCCONV_GUI_PORT=8080` のようにポートを決めておくと、`ssh -L 8080:127.0.0.1:8080` で手元のブラウザから使えます。
+- フォルダやファイルを選ぶ窓には zenity か kdialog を使います。どちらもないときは、パスを入力します。
+- ドラッグ&ドロップで開けるのは .mcworld と .zip だけです (ブラウザはフォルダの場所を教えてくれないため)。フォルダは「フォルダから開く」を使ってください。
+- ワールドの一覧には `~/.minecraft/saves` と、統合版の Linux 用ランチャー (mcpelauncher) のワールドが出ます。
+- 設定は `~/.config/mcconv/settings.json` に保存します。
+
+そのほか:
 
 - `-generate` と `-upgrade-old` は Windows と同じです。使える Java が見つからなければ、Mojang 公式の Java をダウンロードして使います。
 - 生成中に Ctrl+C を押すと、一時停止になります (生成した分を保存してから止まります)。生成に使うサーバーには Ctrl+C が届かず、mcconv が止まるとサーバーも止まります。
@@ -194,6 +204,7 @@ tar -xzf mcconv-linux-x64.tar.gz
 - `tables.json.gz` 更新した対応表 (`update-data` が作成。無ければ内蔵の対応表を使います)
 - `bedrock_entities.json` 統合版エンティティの定義 (インストール済みの統合版から読み込み)
 - `server/`, `runtime/` 古いワールドを直すときにダウンロードした公式サーバーと Java (消してもかまいません。次に必要なときにまたダウンロードします)
+- Linux では、mcconv の隣に `mcconv-data` フォルダがあればそれを使い、なければ `~/.local/share/mcconv` を使います (mcconv を書き込めない場所に置いても動くように)。
 - `overrides.json` 独自の ID 対応表。対応表にないブロックなどを指定できます:
   ```json
   {
@@ -272,13 +283,13 @@ C コンパイラ (MinGW-w64 の gcc など) があると、zlib / deflate の�
 
 `-H windowsgui` を付けると、ダブルクリックしたときに黒いコンソール画面が出ません (コマンドラインで実行した場合の出力はそのまま表示されます)。
 
-Linux 用 (コマンドライン版) は、gcc のある Linux で次のようにビルドします。`-tags netgo,osusergo` と `-extldflags=-static` で、ほかのライブラリが要らない 1 つのファイルになります。
+Linux 用は、gcc のある Linux で次のようにビルドします。`-tags netgo,osusergo` と `-extldflags=-static` で、ほかのライブラリが要らない 1 つのファイルになります。
 
 ```
 GOEXPERIMENT=simd CGO_ENABLED=1 go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o mcconv ./cmd/mcconv
 ```
 
-GitHub でタグ (`v1.0.0` など) を push すると、Actions がビルドして Releases に Windows 用の zip と Linux 用の tar.gz を公開します (`.github/workflows/release.yml`)。
+GitHub でタグ (`v1.0.0` など) を push すると、Actions がビルドして Releases に Windows 用 (x64 / ARM64) の zip と Linux 用の tar.gz を公開します (`.github/workflows/release.yml`)。`v1.7.0-beta.1` のように `-` の付いたタグは Pre-release になります。
 
 アイコンとマニフェスト (`cmd/mcconv/rsrc_windows_*.syso`) を作り直すとき:
 

@@ -29,24 +29,6 @@ type WorldInfo struct {
 	Archive     bool   `json:"archive"`    // a .mcworld / .zip file
 }
 
-// javaSavesDir is the default Java launcher's saves folder.
-func javaSavesDir() string {
-	return filepath.Join(os.Getenv("APPDATA"), ".minecraft", "saves")
-}
-
-// bedrockWorldDirs returns the minecraftWorlds folders of every Bedrock
-// profile (GDK builds keep one per user; older UWP builds one per install).
-func bedrockWorldDirs() []string {
-	var out []string
-	users, _ := filepath.Glob(filepath.Join(os.Getenv("APPDATA"), "Minecraft Bedrock", "Users", "*", "games", "com.mojang", "minecraftWorlds"))
-	out = append(out, users...)
-	uwp := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", "Microsoft.MinecraftUWP_8wekyb3d8bbwe", "LocalState", "games", "com.mojang", "minecraftWorlds")
-	if st, err := os.Stat(uwp); err == nil && st.IsDir() {
-		out = append(out, uwp)
-	}
-	return out
-}
-
 // listWorlds returns the worlds found in the game folders, newest first.
 func listWorlds() (javaWorlds, bedrockWorlds []WorldInfo) {
 	scan := func(root string) []WorldInfo {
@@ -183,7 +165,7 @@ func destinations(target string) []Destination {
 	out := []Destination{}
 	if target == "java" {
 		if st, err := os.Stat(javaSavesDir()); err == nil && st.IsDir() {
-			out = append(out, Destination{Path: javaSavesDir(), Label: tr("Java版 のワールド (.minecraft\\saves)", "Java worlds (.minecraft\\saves)"), Game: true})
+			out = append(out, Destination{Path: javaSavesDir(), Label: tr("Java版 のワールド ("+savesLabel+")", "Java worlds ("+savesLabel+")"), Game: true})
 		}
 		return out
 	}

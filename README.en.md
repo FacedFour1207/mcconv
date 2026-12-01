@@ -15,7 +15,7 @@ Double-click it, pick a world, press a button — that's it.
 
 ## How to use
 
-1. Download `mcconv-windows-x64.zip` from [Releases](../../releases) and extract it anywhere.
+1. Download `mcconv-windows-x64.zip` from [Releases](../../releases) and extract it anywhere. On an ARM PC (Snapdragon and others) use `mcconv-windows-arm64.zip`. For Linux, see [On Linux](#on-linux).
 2. Double-click `mcconv.exe`.
    - If "Windows protected your PC" appears, click "More info" → "Run anyway" (shown for apps without a code signature).
 3. The Java and Bedrock worlds on your PC are listed. Click the world you want to convert.
@@ -52,7 +52,7 @@ For Java Edition, launch that version once in the official launcher first.
 |---|---|
 | Worlds written | Java 26.3 (1.21.1 to 26.2 can also be chosen) / the newest Bedrock (the installed game, else 1.26.60) |
 | Worlds read | Java 1.21.1 to 26.3 (1.12.2 to 1.21.0 after an upgrade with the official server, see below) / Bedrock 1.18 or later |
-| OS | Windows 10 / 11 (the window uses WebView2, which is built into Windows 11)<br>Linux (x64 / ARM64, [command line](#on-linux) only) |
+| OS | Windows 10 / 11 (x64 / ARM64; the window uses WebView2, which is built into Windows 11)<br>Linux (x64 / ARM64; the window [opens in your browser](#on-linux)) |
 
 For newer Java versions, mcconv writes the newest save format it knows (26.2), and the game upgrades the world to its own format when it opens it.
 
@@ -174,15 +174,25 @@ The edition of the input is detected automatically and it is converted to the ot
 
 ### On Linux
 
-The Linux build is the command line without a window, so worlds can be converted right on a server.
-
 1. Download `mcconv-linux-x64.tar.gz` (on ARM, `mcconv-linux-arm64.tar.gz`) from [Releases](../../releases) and extract it. No other libraries are needed.
-2. Run it as described under "Command line" above.
+2. Run `mcconv` without arguments and the window opens in your browser; it works as on Windows. The command line works as on Windows too.
 
 ```
 tar -xzf mcconv-linux-x64.tar.gz
-./mcconv/mcconv -name "My World" world_java world_bedrock
+./mcconv/mcconv                                            # open the window in the browser
+./mcconv/mcconv -name "My World" world_java world_bedrock  # command line
 ```
+
+About the window:
+- mcconv starts a small server that only this PC can reach (127.0.0.1) and opens it in the browser. The address carries a new key every time, so other sites and other PCs cannot use it.
+- Closing the browser tab ends mcconv shortly after (a running conversion is finished first). Ctrl+C in the terminal ends it too.
+- If no browser opens, open the address shown in the terminal. Without a desktop (over SSH, for example) start it with `mcconv gui`; with a fixed port such as `MCCONV_GUI_PORT=8080`, `ssh -L 8080:127.0.0.1:8080` lets the browser on your own PC use it.
+- Folder and file dialogs use zenity or kdialog; without either, you type the path.
+- Only .mcworld and .zip files can be dropped (a browser does not tell where a folder is); use "Open a folder" for folders.
+- The world list shows `~/.minecraft/saves` and the worlds of the Linux Bedrock launcher (mcpelauncher).
+- Settings are saved in `~/.config/mcconv/settings.json`.
+
+Also:
 
 - `-generate` and `-upgrade-old` work as on Windows. When no suitable Java is found, Mojang's official Java is downloaded.
 - Ctrl+C while generating pauses (what was generated is saved first). The server used for generating does not get the Ctrl+C, and it stops when mcconv stops.
@@ -195,6 +205,7 @@ tar -xzf mcconv-linux-x64.tar.gz
 - `tables.json.gz` updated mapping tables (created by `update-data`; the built-in tables are used if it is missing)
 - `bedrock_entities.json` Bedrock entity definitions (read from the installed Bedrock Edition)
 - `server/`, `runtime/` the official server and Java downloaded to upgrade old worlds (can be deleted; they are downloaded again when needed)
+- On Linux, a `mcconv-data` folder next to mcconv is used if there is one, else `~/.local/share/mcconv` (so mcconv also works from a folder you cannot write to).
 - `overrides.json` your own ID mappings, for blocks and other IDs missing from the tables:
   ```json
   {
@@ -272,13 +283,13 @@ With a C compiler (such as MinGW-w64 gcc), the build uses [libdeflate](https://g
 `GOEXPERIMENT=simd` makes the bit packing of block indices (`internal/bitpack`) use the CPU's SIMD instructions (AVX2). It builds without it too; then, and on CPUs without AVX2, the normal code is used.
 
 `-H windowsgui` stops a black console window from appearing on double-click (output is still shown when run from a command line).
-The Linux build (command line) is built on a Linux with gcc like this. `-tags netgo,osusergo` and `-extldflags=-static` make one file that needs no other libraries.
+The Linux build is built on a Linux with gcc like this. `-tags netgo,osusergo` and `-extldflags=-static` make one file that needs no other libraries.
 
 ```
 GOEXPERIMENT=simd CGO_ENABLED=1 go build -trimpath -tags netgo,osusergo -ldflags "-s -w -extldflags=-static" -o mcconv ./cmd/mcconv
 ```
 
-Pushing a tag (such as `v1.0.0`) to GitHub makes Actions build and publish a zip for Windows and tar.gz files for Linux on Releases (`.github/workflows/release.yml`).
+Pushing a tag (such as `v1.0.0`) to GitHub makes Actions build and publish zips for Windows (x64 / ARM64) and tar.gz files for Linux on Releases (`.github/workflows/release.yml`). A tag with a `-`, such as `v1.7.0-beta.1`, becomes a pre-release.
 
 To rebuild the icon and manifest (`cmd/mcconv/rsrc_windows_*.syso`):
 
