@@ -164,7 +164,7 @@ The edition of the input is detected automatically and it is converted to the ot
 | `-replace from=to,from=to` | Replace blocks (e.g. `barrier=invisible_bedrock`; source edition ID = target edition ID; add-on / mod IDs with states also work: `stone=addon:custom_block[stage=1]`) |
 | `-upgrade-old` | Upgrade Java worlds from 1.21.0 and earlier with the official server first (see above) |
 | `-generate` | Finish generating unfinished chunks with a server first (see above) |
-| `-generate-parallel N` | Tiles of 16 x 16 chunks generated at the same time (default 8) |
+| `-generate-parallel N` | Tiles of 16 x 16 chunks generated at the same time (default: automatic from the memory and CPU, at most 8; 4 on a 4 GB Raspberry Pi 4) |
 | `-generate-server paper` | Server that generates: `paper` or `official` (default `paper`) |
 | `-generate-servers N` | Servers generating at the same time (`1` or `2`; default `0` = 2 for worlds at least 8 region files wide) |
 | `-no-space-check` | Do not check the free disk space before starting |

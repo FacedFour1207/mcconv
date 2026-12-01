@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 )
 
 // Generation runs on Paper by default: it generates chunks about twice as
@@ -122,4 +123,38 @@ func fileSHA256(p string) string {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// paperWatchdogSecs replaces Spigot's timeout-time (60 s): loading a tile
+// with forceload holds the server until its chunks are generated, which
+// takes minutes on a slow PC (a Raspberry Pi). Paper would treat that as a
+// crash and stop. mcconv watches for a stall itself (no chunk for 15 min).
+const paperWatchdogSecs = 3600
+
+var reTimeout = regexp.MustCompile(`(?m)^(\s+timeout-time:[ \t]*)-?\d+`)
+
+// paperNoWatchdog sets timeout-time in dir/spigot.yml (Paper fills in the
+// other settings when it starts).
+func paperNoWatchdog(dir string) error {
+	p := filepath.Join(dir, "spigot.yml")
+	b, err := os.ReadFile(p)
+	if os.IsNotExist(err) {
+		return os.WriteFile(p, []byte(fmt.Sprintf("settings:\n  timeout-time: %d\n", paperWatchdogSecs)), 0o644)
+	}
+	if err != nil {
+		return err
+	}
+	var out []byte
+	switch {
+	case reTimeout.Match(b):
+		out = reTimeout.ReplaceAll(b, []byte(fmt.Sprintf("${1}%d", paperWatchdogSecs)))
+	case regexp.MustCompile(`(?m)^settings:[ \t]*\r?$`).Match(b):
+		out = regexp.MustCompile(`(?m)^settings:[ \t]*\r?$`).ReplaceAll(b, []byte(fmt.Sprintf("settings:\n  timeout-time: %d", paperWatchdogSecs)))
+	default:
+		out = append(b, []byte(fmt.Sprintf("\nsettings:\n  timeout-time: %d\n", paperWatchdogSecs))...)
+	}
+	if string(out) == string(b) {
+		return nil
+	}
+	return os.WriteFile(p, out, 0o644)
 }

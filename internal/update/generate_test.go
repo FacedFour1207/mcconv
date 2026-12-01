@@ -320,3 +320,60 @@ func TestCopyTreeResume(t *testing.T) {
 		return nil
 	})
 }
+
+// Small PCs get a memory limit and fewer tiles at once (a Raspberry Pi 4
+// stalled with 8 and Paper stopped it).
+func TestGenMemoryAndParallel(t *testing.T) {
+	defer func(m, c func() int) { totalMemoryMB, numCPU = m, c }(totalMemoryMB, numCPU)
+	for _, c := range []struct {
+		mem, cpu, servers int
+		heap, par         int
+	}{
+		{3790, 4, 1, 1895, 4},         // Raspberry Pi 4, 4 GB
+		{1850, 4, 1, 925, 3},          // Raspberry Pi, 2 GB
+		{10240, 8, 1, 5120, 8},        // the Ryzen VM that worked
+		{65536, 16, 2, 8192, 8},       // this PC, two servers
+		{0, 8, 1, 0, DefaultParallel}, // memory unknown: Java's default
+	} {
+		totalMemoryMB = func() int { return c.mem }
+		numCPU = func() int { return c.cpu }
+		h := genHeapMB(c.servers)
+		if p := autoParallel(h); h != c.heap || p != c.par {
+			t.Errorf("%d MB, %d CPUs, %d servers: heap %d parallel %d, want %d %d", c.mem, c.cpu, c.servers, h, p, c.heap, c.par)
+		}
+	}
+}
+
+func TestPaperNoWatchdog(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "spigot.yml")
+	read := func() string { b, _ := os.ReadFile(p); return string(b) }
+	// before Paper's first start
+	if err := paperNoWatchdog(dir); err != nil || !strings.Contains(read(), "timeout-time: 3600") {
+		t.Fatalf("new file: %v %q", err, read())
+	}
+	// the file Paper wrote
+	os.WriteFile(p, []byte("config-version: 12\nsettings:\n  debug: false\n  timeout-time: 60\n  restart-on-crash: true\nworld-settings:\n  default:\n    verbose: false\n"), 0o644)
+	paperNoWatchdog(dir)
+	if s := read(); !strings.Contains(s, "  timeout-time: 3600\n") || strings.Contains(s, "timeout-time: 60\n") || !strings.Contains(s, "restart-on-crash: true") {
+		t.Errorf("Paper's file: %q", s)
+	}
+	// settings without the key
+	os.WriteFile(p, []byte("settings:\n  debug: false\n"), 0o644)
+	paperNoWatchdog(dir)
+	if s := read(); s != "settings:\n  timeout-time: 3600\n  debug: false\n" {
+		t.Errorf("no key: %q", s)
+	}
+}
+
+// The error names why the server stopped, not only its shutdown lines.
+func TestGenServerFailNotable(t *testing.T) {
+	s := &genServer{notable: []string{"[Paper Watchdog Thread/ERROR]: The server has not responded for 10 seconds! Creating thread dump"}}
+	for i := range 15 {
+		s.tail = append(s.tail, fmt.Sprintf("[ChunkHolderManager] Saving %d", i))
+	}
+	msg := s.fail(errors.New("the Minecraft server stopped")).Error()
+	if !strings.Contains(msg, "has not responded") || !strings.Contains(msg, "Saving 14") || strings.Contains(msg, "Saving 9\n") {
+		t.Errorf("error: %q", msg)
+	}
+}

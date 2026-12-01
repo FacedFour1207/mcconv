@@ -43,7 +43,7 @@ type GenerateOptions struct {
 	// between runs (the caller removes it when it is no longer needed).
 	UpgradeOptions
 	Upgrade  bool   // the world is older than mcconv reads: --forceUpgrade first
-	Parallel int    // tiles generated at the same time (0 = DefaultParallel)
+	Parallel int    // tiles generated at the same time (0 = automatic, see autoParallel)
 	Server   string // "paper" (default; the official server if Paper is not available) or "official"
 	// Servers is the number of servers that generate at the same time: 1 or
 	// 2 (the world is split into a west and an east part; 0 = 2 for worlds at
@@ -54,10 +54,35 @@ type GenerateOptions struct {
 	// cleanly.
 	Cancel     <-chan struct{}
 	Dimensions []world.Dimension // dimensions to generate
+
+	heapMB int // Java memory limit of each server (0 = Java's default)
 }
 
-// DefaultParallel is the default number of tiles generated at the same time.
+// DefaultParallel is the most tiles generated at the same time (also when
+// the memory is unknown).
 const DefaultParallel = 8
+
+// genHeapMB is the Java memory limit of each of n servers: half the PC's
+// memory between them, at most 8 GB each (0 when the memory is unknown).
+// Without it Java takes a quarter, too little for a Raspberry Pi.
+func genHeapMB(n int) int {
+	total := totalMemoryMB()
+	if total <= 0 || n <= 0 {
+		return 0
+	}
+	return min(total/2/n, 8192)
+}
+
+// autoParallel is how many tiles a server generates at the same time: fewer
+// on small or slow PCs (about 300 MB of memory and one CPU thread each), so
+// the server does not stall for long while it loads them (a Raspberry Pi 4
+// with 4 GB: 4).
+func autoParallel(heapMB int) int {
+	if heapMB <= 0 {
+		return DefaultParallel
+	}
+	return max(1, min(DefaultParallel, heapMB/300, numCPU()))
+}
 
 // GenerateStateFile is the file in the work folder that records the progress.
 const GenerateStateFile = "mcconv-generate.json"
@@ -302,9 +327,6 @@ func dimID(d world.Dimension) string {
 // generates some chunks around them too, which should not be converted).
 // The caller removes o.WorkDir when it is no longer needed.
 func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
-	if o.Parallel <= 0 {
-		o.Parallel = DefaultParallel
-	}
 	if a, err := filepath.Abs(o.DataDir); err == nil {
 		o.DataDir = a
 	}
@@ -402,6 +424,10 @@ func GenerateWorld(src string, o GenerateOptions) (string, *ChunkSet, error) {
 	}
 	jv, sdir := prep.java, prep.sdir
 	parts := genParts(o.WorkDir, tiles, st)
+	o.heapMB = genHeapMB(len(parts))
+	if o.Parallel <= 0 {
+		o.Parallel = autoParallel(o.heapMB)
+	}
 	st.Total, st.Chunks = 0, 0
 	for _, pt := range parts {
 		st.Total += len(pt.tiles)
@@ -556,6 +582,8 @@ type genServer struct {
 	lines chan string
 	mu    sync.Mutex
 	tail  []string
+	// notable lines (reNotable), the first few
+	notable []string
 }
 
 func (s *genServer) send(c string) error {
@@ -585,8 +613,17 @@ func (s *genServer) expect(re *regexp.Regexp, timeout time.Duration) ([]string, 
 func (s *genServer) fail(err error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return fmt.Errorf("generation with the Minecraft server failed: %v\n%s", err, strings.Join(s.tail, "\n"))
+	lines := s.tail
+	if len(s.notable) > 0 {
+		// why it stopped, then how it ended
+		lines = append(append(append([]string{}, s.notable...), "..."), s.tail[max(0, len(s.tail)-5):]...)
+	}
+	return fmt.Errorf("generation with the Minecraft server failed: %v\n%s", err, strings.Join(lines, "\n"))
 }
+
+// reNotable finds the console lines that tell why a server stopped (the last
+// lines are only its shutdown).
+var reNotable = regexp.MustCompile(`(?i)has not responded|stopped responding|OutOfMemoryError|Exception|Crash report|Encountered an unexpected|Stopping (the )?server|Failed to`)
 
 // saveEvery is how often the progress is saved (MCCONV_GENERATE_SAVE_SECS
 // changes it, for tests).
@@ -643,7 +680,13 @@ func runGenerate(java string, srv genServerSpec, pt genPart, todo []genTile, pro
 		sock = os.TempDir()
 	}
 	args := []string{"-Djdk.net.unixdomain.tmpdir=" + sock}
+	if o.heapMB > 0 {
+		args = append(args, fmt.Sprintf("-Xmx%dm", o.heapMB))
+	}
 	if srv.paper {
+		if err := paperNoWatchdog(sdir); err != nil {
+			return err
+		}
 		// no 30 s pause before Paper converts the world folder to its layout;
 		// plain console output
 		args = append(args, "-Dpaper.disableMigrationDelay=true", "-Dterminal.ansi=false", "-Dterminal.jline=false")
@@ -665,7 +708,11 @@ func runGenerate(java string, srv genServerSpec, pt genPart, todo []genTile, pro
 	for _, t := range todo {
 		todoCh += t.chunks()
 	}
-	o.logf("generating %d tiles (%d chunks) with %s, %d at a time%s", len(todo), todoCh, srv.name, o.Parallel, pt.label)
+	mem := ""
+	if o.heapMB > 0 {
+		mem = fmt.Sprintf(", Java memory up to %s", FormatBytes(int64(o.heapMB)<<20))
+	}
+	o.logf("generating %d tiles (%d chunks) with %s, %d at a time%s%s", len(todo), todoCh, srv.name, o.Parallel, mem, pt.label)
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return errNotStarted{fmt.Errorf("start %s: %w", srv.name, err)}
@@ -681,6 +728,9 @@ func runGenerate(java string, srv genServerSpec, pt genPart, todo []genTile, pro
 			s.tail = append(s.tail, l)
 			if len(s.tail) > 15 {
 				s.tail = s.tail[1:]
+			}
+			if len(s.notable) < 6 && reNotable.MatchString(l) {
+				s.notable = append(s.notable, l)
 			}
 			s.mu.Unlock()
 			s.lines <- l
@@ -756,7 +806,8 @@ func runGenerate(java string, srv genServerSpec, pt genPart, todo []genTile, pro
 			w, h := t.size()
 			s.send(fmt.Sprintf("execute in %s positioned %d 0 %d run function mcconv:rect_%d_%d", dimID(t.dim), t.minX*16, t.minZ*16, w, h))
 			s.send("scoreboard players get #n mcconv")
-			m, err := s.expect(reCount, 10*time.Minute)
+			// the server answers only after loading the tiles: slow PCs take long
+			m, err := s.expect(reCount, 30*time.Minute)
 			if err != nil {
 				return s.fail(err)
 			}

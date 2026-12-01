@@ -163,7 +163,7 @@ mcconv update-data          (ゲームのアップデート後に対応表を更
 | `-replace 元=先,元=先` | ブロックを置き換える (例: `barrier=invisible_bedrock`。左は変換元、右は変換先のエディションのID。アドオン・MOD のIDと状態も書ける: `stone=addon:custom_block[stage=1]`) |
 | `-upgrade-old` | Java版 1.21.0 以前のワールドを、公式サーバーで直してから変換する (上記) |
 | `-generate` | 生成途中のチャンクを、公式サーバーで生成し終えてから変換する (上記) |
-| `-generate-parallel N` | 同時に生成する 16×16 チャンクの区画の数 (既定 8) |
+| `-generate-parallel N` | 同時に生成する 16×16 チャンクの区画の数 (既定: メモリと CPU から自動、最大 8。Raspberry Pi 4 の 4GB なら 4) |
 | `-generate-server paper` | 生成に使うサーバー (`paper` または `official`。既定 `paper`) |
 | `-generate-servers N` | 同時に動かすサーバーの台数 (`1` または `2`。既定 `0` = 横幅が 8 リージョン以上のワールドは 2 台) |
 | `-no-space-check` | 始める前の空き容量の確認をしない |

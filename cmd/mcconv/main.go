@@ -62,7 +62,7 @@ func main() {
 		upgradeOld = flag.Bool("upgrade-old", false, "Java worlds older than 1.21.1: first upgrade a copy with the official Minecraft server (--forceUpgrade; downloads the server, and Java if none is found). Needs -accept-eula")
 		acceptEULA = flag.Bool("accept-eula", false, "accept the Minecraft EULA (https://aka.ms/MinecraftEULA), needed to run the official server for -upgrade-old and -generate")
 		generate   = flag.Bool("generate", false, "Java worlds with unfinished chunks (maps that leave caves, ores and trees to the game): first let the official Minecraft server finish generating a copy. Needs -accept-eula. A stopped run continues where it left off")
-		genPar     = flag.Int("generate-parallel", update.DefaultParallel, "tiles of 16 x 16 chunks the server generates at the same time (-generate)")
+		genPar     = flag.Int("generate-parallel", 0, "tiles of 16 x 16 chunks the server generates at the same time (-generate; 0 = automatic from the memory and CPU, at most 8)")
 		genServer  = flag.String("generate-server", "paper", "server for -generate: paper (faster; the official server is used when Paper is not available) or official")
 		genServers = flag.Int("generate-servers", 0, "servers that generate at the same time for -generate: 1 or 2 (about twice as fast; the world is split in two with an overlap, so there is no seam). 0 = 2 for worlds at least 8 region files wide")
 		keepGen    = flag.Bool("keep-generated", false, "keep the generated Java copy (next to the input: <input>.mcconv-generate) after converting (-generate)")
