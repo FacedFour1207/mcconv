@@ -1032,9 +1032,9 @@ function renderSide() {
       <div class="hint">${t('遊ぶ Java版 と同じバージョンを選んでください。古いバージョンにないブロックやアイテムは、似たものに置き換わります (1.21.1 まで選べます)。', 'Choose the version you play. Blocks and items an older version lacks are replaced with similar ones (back to 1.21.1).')}</div></div>`
       : `<div class="hint">${t(`統合版 は、いつも最新版 (${esc(bedrockTarget() || '—')}) のワールドとして書き出します。`, `Bedrock worlds are always written for the newest version (${esc(bedrockTarget() || '—')}).`)}</div>`}
     <div class="field"><label for="f-name">${t('変換後のワールド名', 'Name of the converted world')}</label><input class="input" id="f-name" value="${esc(S.name)}" maxlength="80"></div>
-    <div class="field"><label for="f-dest">${S.sel.edition === 'java' ? t('保存するアカウント', 'Account to save to') : t('保存先', 'Save to')}</label>
+    <div class="field"><label for="f-dest">${S.sel.edition === 'java' ? t('保存するアカウント・フォルダ', 'Account or folder to save to') : t('保存先', 'Save to')}</label>
       <select class="input" id="f-dest">${S.dests.length || S.dest ? '' : `<option value="">${t('(選択してください)', '(choose)')}</option>`}${destOpts}</select>
-      <div class="path">${esc(S.dest)}</div>
+      ${S.dest ? `<div class="path">${esc(S.dest)}</div>` : `<div class="hint">${t('保存先が見つかりませんでした。「別のフォルダを選ぶ…」で選んでください。', 'No place to save was found. Use "Choose another folder…".')}</div>`}
       ${S.dests.find(d => d.path === S.dest && d.game) ? `<div class="hint">${t('ゲームのワールド一覧にそのまま表示されます。', 'It appears in the game\'s world list.')}</div>` : ''}
     </div>
         </div>
@@ -1156,7 +1156,7 @@ const shortID = s => s.trim().toLowerCase().replace(/^minecraft:/, '');
 // an id outside "minecraft:" (an add-on or mod block)
 const isCustomID = s => { const m = /^\s*([^:[\s]+)\s*:/.exec(s); return !!m && m[1].toLowerCase() !== 'minecraft'; };
 function startBlocked() {
-  return (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
+  return !S.dest || (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
 }
 function updateStartBtn() { const b = $('#btn-start'); if (b) b.disabled = startBlocked(); }
 function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim()).length; }
