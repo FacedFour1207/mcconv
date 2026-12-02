@@ -301,6 +301,10 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	if err := noChunks(st, from); err != nil {
+		removeAllRetry(out) // it holds nothing of the input
+		fatal(err)
+	}
 	if err := packOutput(out, packOut, target, false, *quiet); err != nil {
 		fatal(err)
 	}
@@ -311,6 +315,19 @@ func main() {
 	if st.TranslateErrs > 0 {
 		fmt.Fprintf(os.Stderr, "%d block translation warnings (see above)\n", st.TranslateErrs)
 	}
+}
+
+// noChunks is the error when every chunk was skipped: the converted world
+// would hold nothing of the input (the game fills it with its own terrain),
+// so it does not count as converted. An input without chunks is fine.
+func noChunks(st *convert.Stats, from string) error {
+	if st.Chunks > 0 || st.Skipped == 0 {
+		return nil
+	}
+	if from == "java" {
+		return fmt.Errorf("no chunks were converted: all %d chunks are not fully generated (maps that leave caves, ores and trees to the game, such as Earth maps). Convert again with -generate -accept-eula", st.Skipped)
+	}
+	return fmt.Errorf("no chunks were converted: all %d chunks were skipped", st.Skipped)
 }
 
 func fatal(err error) {
@@ -381,6 +398,13 @@ func runJSON(in, out, from string, opts convert.Options) {
 	}
 	if err != nil {
 		emit(map[string]any{"t": "error", "m": err.Error()})
+		cleanup()
+		os.Exit(1)
+	}
+	if err := noChunks(st, from); err != nil {
+		// a failure: the empty world goes (the GUI removes it too)
+		removeAllRetry(out)
+		emit(map[string]any{"t": "error", "m": err.Error(), "code": "nochunks", "skipped": st.Skipped, "from": from})
 		cleanup()
 		os.Exit(1)
 	}

@@ -888,8 +888,11 @@ async function loadGenInfo(w) {
   try {
     const g = await mcGenInfo(w.path, [...S.dims]);
     S.gen[w.path] = g;
-    if (S.sel && S.sel.path === w.path && S.view === 'setup') renderSide();
-  } catch (e) {}
+  } catch (e) {
+    // the start button waits for this: let it go, the switch stays off
+    if (!S.gen[w.path]) S.gen[w.path] = { sampled: 0, unfinished: 0, failed: true };
+  }
+  if (S.sel && S.sel.path === w.path && S.view === 'setup') renderSide();
 }
 
 /* ---------- side panel ---------- */
@@ -1099,6 +1102,8 @@ function renderSide() {
     <div class="startbar">${S.spaceWarn ? `<div class="spacewarn" role="alert">
       <div><b>${t('空き容量が不足しています。', 'Not enough free space.')}</b><br>${t(`予想必要容量：${esc(S.spaceWarn.need)}　空き容量：${esc(S.spaceWarn.free)}`, `Estimated need: ${esc(S.spaceWarn.need)} &nbsp; Free: ${esc(S.spaceWarn.free)}`)}</div>
       <label class="eula"><input type="checkbox" id="f-ignspace" ${S.ignoreSpace ? 'checked' : ''}><span>${t('警告を無視して変換する', 'Convert anyway')}</span></label></div>` : ''}
+      ${genChecking(S.sel) ? `<div class="hint" aria-live="polite">${t('生成途中のチャンクがないか調べています…', 'Checking for unfinished chunks…')}</div>` : ''}
+      ${S.sel.edition === 'java' && S.gen[S.sel.path] && S.gen[S.sel.path].failed ? `<div class="hint">${t('生成途中のチャンクがあるかを調べられませんでした。地球マップなどの配布マップは、「詳細設定」の「生成」をオンにしてください。', 'Could not check for unfinished chunks. For downloadable maps (Earth maps, for example), turn on "Generation" under "Advanced".')}</div>` : ''}
       <button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
   side.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
     S.ptab = b.dataset.ptab;
@@ -1182,8 +1187,11 @@ function replWarns() { return S.replWarn[replTarget()]; }
 const shortID = s => s.trim().toLowerCase().replace(/^minecraft:/, '');
 // an id outside "minecraft:" (an add-on or mod block)
 const isCustomID = s => { const m = /^\s*([^:[\s]+)\s*:/.exec(s); return !!m && m[1].toLowerCase() !== 'minecraft'; };
+// a Java world whose unfinished chunks are still being counted: starting now
+// would skip the generation that may be needed (and convert nothing)
+function genChecking(w) { return !!w && w.edition === 'java' && !S.gen[w.path]; }
 function startBlocked() {
-  return !S.dest || (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
+  return !S.dest || genChecking(S.sel) || (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
 }
 function updateStartBtn() { const b = $('#btn-start'); if (b) b.disabled = startBlocked(); }
 function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim()).length; }
@@ -1682,6 +1690,9 @@ function renderResult() {
       ${stepsHTML(j, 'done')}
       ${replacedHTML(j, st)}
       ${st.failed ? `<div class="errbox">${t(`${fmtN(st.failed)} 個のチャンクは変換できませんでした (ログを確認してください)。`, `${fmtN(st.failed)} chunks could not be converted (see the log).`)}</div>` : ''}
+      ${st.skipped ? `<div class="hint">${j.req.target === 'bedrock'
+        ? t(`${fmtN(st.skipped)} 個のチャンクは生成の途中だったので、変換しませんでした (統合版のゲームが、その場所に新しく地形を作ります)。`, `${fmtN(st.skipped)} chunks were not fully generated and were left out (Bedrock makes new terrain there).`)
+        : t(`${fmtN(st.skipped)} 個のチャンクは変換しませんでした (ログを確認してください)。`, `${fmtN(st.skipped)} chunks were left out (see the log).`)}</div>` : ''}
       <div class="path">${esc(j.out)}</div>
       <button class="btn primary big" id="btn-open">${icon('folder')}${t('保存先を開く', 'Open the folder')}</button>
       <button class="btn" id="btn-export">${icon('download')}${j.req.target === 'java' ? t('.zip として保存', 'Save as .zip') : t('.mcworld として保存', 'Save as .mcworld')}</button>
@@ -1710,16 +1721,27 @@ function renderResult() {
       : t('途中まで作成したワールドは削除しました。', 'The partial world was deleted.') + (j.cleaned
         ? t('<br>一時フォルダに解凍したワールド' + (gen ? 'と生成したコピー' : '') + 'も削除しました。', '<br>The world unpacked in the temporary folder' + (gen ? ' and the generated copy were' : ' was') + ' deleted too.')
         : gen ? t('<br>生成したコピーは残してあります。もう一度同じワールドを変換すると、続きから始めます。', '<br>The generated copy is kept; converting the same world again continues.') : '');
+    // every chunk was skipped: the converted world would hold nothing of the
+    // original (the game would fill it with its own terrain)
+    const nc = !canceled && !paused && j.noChunks, ncJava = nc && j.noChunks.from === 'java';
+    const ncText = !nc ? '' : ncJava
+      ? t(`${fmtN(j.noChunks.skipped)} 個のチャンクがすべて生成の途中 (地形だけで、洞窟・鉱石・木などがまだない状態) だったため、変換できるチャンクがありませんでした。<br>地球マップなどの配布マップは、<b>「Java版 のサーバーで生成を終わらせてから変換」をオンにして</b>もう一度変換してください。下のボタンで設定に戻ると、オンになっています。`,
+        `All ${fmtN(j.noChunks.skipped)} chunks are not fully generated (terrain only, without caves, ores, trees and so on), so there was nothing to convert.<br>For downloadable maps such as Earth maps, <b>turn on "Finish generating with a Java server first"</b> and convert again. The button below goes back to the settings with it turned on.`)
+      : t(`${fmtN(j.noChunks.skipped)} 個のチャンクをすべて飛ばしたため、変換できるチャンクがありませんでした (ログを確認してください)。`,
+        `All ${fmtN(j.noChunks.skipped)} chunks were skipped, so there was nothing to convert (see the log).`);
     side.innerHTML = `<div class="prog">
       <div class="result"><div class="big-icon ${canceled || paused ? 'cancel' : 'err'}">${icon(paused ? 'pause' : canceled ? 'stop' : 'x')}</div>
-        <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : t('変換に失敗しました', 'Conversion failed')}</h3>
+        <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : nc ? t('変換できたチャンクがありませんでした', 'No chunks could be converted') : t('変換に失敗しました', 'Conversion failed')}</h3>
         <p>${msg}</p>
-        ${!canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
+        ${nc ? `<div class="errbox">${ncText}</div>` : !canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
       ${stepsHTML(j, canceled || paused ? 'stop' : 'fail')}
       <div class="log">${j.log.map(logLine).join('')}</div>
       <button class="btn primary big" id="btn-retry">${icon('refresh')}${t('設定に戻る', 'Back to the settings')}</button>
     </div>`;
-    $('#btn-retry').onclick = () => { S.view = 'setup'; renderSide(); if (S.sel && S.sel.edition === 'java') loadGenInfo(S.sel); };
+    $('#btn-retry').onclick = () => {
+      if (ncJava && S.sel) S.genOn[S.sel.path] = true;
+      S.view = 'setup'; renderSide(); if (S.sel && S.sel.edition === 'java') loadGenInfo(S.sel);
+    };
   }
   const again = $('#btn-again');
   if (again) again.onclick = () => { S.view = 'setup'; S.sel = null; setPage('pick'); renderGrid(); renderSide(); };
@@ -1783,7 +1805,7 @@ window.__mc = ev => {
       j.step = { s: ev.s, d: ev.d, n: ev.n }; j.phase = STEPS[ev.s] || j.phase;
       break;
     case 'done': if (j) { j.stats = ev; j.done = ev.chunks; j.end = performance.now(); } break;
-    case 'error': if (j) j.err = ev.m; break;
+    case 'error': if (j) { j.err = ev.m; j.noChunks = ev.code === 'nochunks' ? ev : null; } break;
     case 'exit':
       if (ev.update) { updateFinished(ev); break; }
       if (!j) break;
