@@ -25,6 +25,8 @@ func Run(force bool) error {
 			"usage: mcconv <input world> <output world>   (mcconv -h shows the options)\n" +
 			"to open the GUI in a browser anyway: mcconv gui")
 	}
+	// dropped files a mcconv ended by kill -9 or a power cut left behind
+	go removeStaleDrops()
 	store := openUIStore(settingsPath())
 	ja := systemJapanese()
 	switch store.get("mcconv.lang") {

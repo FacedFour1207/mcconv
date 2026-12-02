@@ -114,6 +114,9 @@
           size(e.loaded) + ' / ' + size(total) + ' — ' + f.name);
       };
       x.onload = function () {
+        // mcconv removed the files dropped before: it took this one, or failed
+        // while saving it (a refused one leaves them)
+        if ((x.status === 200 || x.status === 500) && window.__mcForgetDrops) window.__mcForgetDrops();
         if (x.status === 200) {
           try { resolve(JSON.parse(x.responseText)); } catch (err) { reject(err); }
         } else reject(x.status === 507 ? { full: x.responseText } : new Error(x.responseText || x.statusText));

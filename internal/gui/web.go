@@ -10,6 +10,7 @@ import (
 	"errors"
 	"html"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -58,6 +59,7 @@ type webServer struct {
 	connected bool      // a page has been open
 	idleSince time.Time // when the last page went away (or the start)
 	uploads   string    // temporary folder for dropped files ("" until one)
+	unlock    func()    // releases the lock that marks uploads as in use
 }
 
 // newWebServer makes the server; extra adds the bindings that depend on
@@ -118,11 +120,14 @@ func (s *webServer) idle() (time.Duration, bool) {
 
 func (s *webServer) cleanup() {
 	s.mu.Lock()
-	d := s.uploads
-	s.uploads = ""
+	d, unlock := s.uploads, s.unlock
+	s.uploads, s.unlock = "", nil
 	s.mu.Unlock()
 	if d != "" {
 		os.RemoveAll(d)
+	}
+	if unlock != nil {
+		unlock()
 	}
 }
 
@@ -266,12 +271,14 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(".mcworld か .zip のファイルを落としてください", "Drop a .mcworld or .zip file"), http.StatusBadRequest)
 		return
 	}
-	s.dropOld()
-	// a file that does not fit is refused before any of it is written
-	if err := dropRoom(r.ContentLength); err != nil {
+	// a file that does not fit is refused before any of it is written (and
+	// before the earlier ones go)
+	if err := dropRoom(r.ContentLength, s.oldDropsSize()); err != nil {
 		http.Error(w, err.Error(), http.StatusInsufficientStorage)
 		return
 	}
+	// the new file replaces the ones dropped before (the page forgets them)
+	s.dropOld()
 	s.mu.Lock()
 	if s.uploads == "" {
 		d, err := os.MkdirTemp("", "mcconv-drop-")
@@ -281,6 +288,9 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.uploads = d
+		// marks it as in use, so a later mcconv does not take it for one
+		// left behind (removeStaleDrops)
+		s.unlock = lockDropDir(d)
 	}
 	root := s.uploads
 	s.mu.Unlock()
@@ -311,12 +321,14 @@ const (
 var tempFree = sysinfo.FreeBytes
 
 // dropRoom returns an error to show when n bytes (plus a margin) do not fit
-// in the temporary folder.
-func dropRoom(n int64) error {
+// in the temporary folder, counting freeable bytes (files dropped earlier,
+// removed when the new one comes) as free.
+func dropRoom(n, freeable int64) error {
 	if n <= 0 {
 		return nil
 	}
 	free, ok := tempFree(os.TempDir())
+	free += freeable
 	if !ok || free >= n+dropMargin {
 		return nil
 	}
@@ -341,13 +353,13 @@ func (s *webServer) uploadCheck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	s.dropOld()
 	n, err := unzippedSize(tailReader{at, b}, size)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := dropRoom(size + n); err != nil {
+	// nothing is removed yet: a refused file leaves the earlier one open
+	if err := dropRoom(size+n, s.oldDropsSize()); err != nil {
 		http.Error(w, err.Error(), http.StatusInsufficientStorage)
 		return
 	}
@@ -402,9 +414,35 @@ func (s *webServer) dropOld() {
 	}
 	old, _ := os.ReadDir(root)
 	for _, e := range old {
-		os.RemoveAll(filepath.Join(root, e.Name()))
+		if e.Name() != dropLockName {
+			os.RemoveAll(filepath.Join(root, e.Name()))
+		}
 	}
 }
+
+// oldDropsSize is how much dropOld would free (0 while something runs).
+func (s *webServer) oldDropsSize() int64 {
+	s.mu.Lock()
+	root := s.uploads
+	s.mu.Unlock()
+	if root == "" || s.app.busy() {
+		return 0
+	}
+	var n int64
+	filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// dropLockName is the file in a mcconv-drop-* folder that its mcconv keeps
+// locked while it runs.
+const dropLockName = ".mcconv-lock"
 
 // isDropped reports whether p is a file dropped on the browser page, kept in
 // a mcconv-drop-* folder in the temporary folder.

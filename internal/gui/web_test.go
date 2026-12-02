@@ -283,8 +283,28 @@ func TestWebUploadRoom(t *testing.T) {
 		t.Errorf("upload with too little room: %d, folder %q", code, s.uploads)
 	}
 	free = need
-	if code, _ := post("/upload?name=w.zip", b); code != 200 {
+	code, msg := post("/upload?name=w.zip", b)
+	if code != 200 {
 		t.Errorf("upload with room: %d", code)
+	}
+	var first struct{ Path string }
+	json.Unmarshal([]byte(msg), &first)
+	// the file dropped before counts as free (it goes when the next comes),
+	// but a refused file leaves it in place
+	free = need - int64(len(b))
+	if code, msg := check(); code != 204 {
+		t.Errorf("check counting the earlier drop: %d %q", code, msg)
+	}
+	free = need - int64(len(b)) - 1
+	if code, _ := check(); code != 507 {
+		t.Errorf("check with too little room beside the earlier drop: %d", code)
+	}
+	free = dropMargin - 1
+	if code, _ := post("/upload?name=w2.zip", b); code != 507 {
+		t.Errorf("upload with too little room beside the earlier drop: %d", code)
+	}
+	if _, err := os.Stat(first.Path); err != nil {
+		t.Errorf("a refused drop removed the earlier one: %v", err)
 	}
 	// broken requests
 	if code, _ := post("/upload-check?size=10&at=20", nil); code != 400 {

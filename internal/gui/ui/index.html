@@ -803,6 +803,14 @@ function busy(text, sub) {
   loadbox.hidden = false;
 }
 window.__mcBusy = busy;
+// a new file dropped in the browser replaces the ones dropped before (mcconv
+// removed them): forget them, and leave the page of one that was open
+window.__mcForgetDrops = () => {
+  const gone = w => w && /[\\/]mcconv-drop-[^\\/]+[\\/]/.test(w.path);
+  S.extra = S.extra.filter(w => !gone(w));
+  if (S.view !== 'running' && gone(S.sel)) { S.view = 'setup'; S.sel = null; setPage('pick'); }
+  renderGrid(); renderSide();
+};
 // open a world from a folder or a .mcworld / .zip (picked, or dropped)
 async function openPath(p) {
   if (!p || S.view === 'running') { busy(null); return; }
