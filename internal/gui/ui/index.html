@@ -1733,7 +1733,10 @@ function renderResult() {
       <div class="result"><div class="big-icon ${canceled || paused ? 'cancel' : 'err'}">${icon(paused ? 'pause' : canceled ? 'stop' : 'x')}</div>
         <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : nc ? t('変換できたチャンクがありませんでした', 'No chunks could be converted') : t('変換に失敗しました', 'Conversion failed')}</h3>
         <p>${msg}</p>
-        ${nc ? `<div class="errbox">${ncText}</div>` : !canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}</div>
+        ${nc ? `<div class="errbox">${ncText}</div>` : !canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}
+        ${!nc && !canceled && !paused && /^download |connection reset|i\/o timeout|no such host|TLS handshake|unexpected EOF/i.test(j.err || '') ? `<p class="hint">${t(
+          'インターネットからのダウンロードが途中で切れました (何回かやり直しても、つながりませんでした)。接続を確かめて、もう一度変換してください。受け取った分は残してあるので、多くの場合は続きから受け取ります。VPN やセキュリティソフトが通信を止めていることもあります。',
+          'A download from the internet broke off (retrying did not help). Check the connection and convert again; what was received is kept, so it usually continues. A VPN or security software may also block it.')}</p>` : ''}</div>
       ${stepsHTML(j, canceled || paused ? 'stop' : 'fail')}
       <div class="log">${j.log.map(logLine).join('')}</div>
       <button class="btn primary big" id="btn-retry">${icon('refresh')}${t('設定に戻る', 'Back to the settings')}</button>

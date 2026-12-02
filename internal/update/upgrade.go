@@ -154,16 +154,47 @@ func fetchVersionJSON(version string) ([]byte, error) {
 	return nil, fmt.Errorf("version %s is not in the Minecraft version list", version)
 }
 
+// Downloads are tried again when the connection breaks (a reset, a
+// timeout, a 5xx answer): school and dorm networks, VPNs and busy servers
+// drop connections now and then.
+const downloadAttempts = 5
+
+// retryWait is how long to wait before attempt n (1, 2, ...); replaced in
+// tests.
+var retryWait = func(n int) time.Duration { return time.Duration(1<<n) * time.Second }
+
+// retryStatus reports whether an HTTP status may go away when asked again.
+func retryStatus(code int) bool {
+	return code >= 500 || code == http.StatusTooManyRequests || code == http.StatusRequestTimeout
+}
+
 func httpGet(url string) ([]byte, error) {
+	var err error
+	for n := 0; n < downloadAttempts; n++ {
+		if n > 0 {
+			time.Sleep(retryWait(n))
+		}
+		var b []byte
+		var retry bool
+		b, retry, err = httpGetOnce(url)
+		if err == nil || !retry {
+			return b, err
+		}
+	}
+	return nil, err
+}
+
+func httpGetOnce(url string) ([]byte, bool, error) {
 	resp, err := client.Get(url)
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, retryStatus(resp.StatusCode), fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	return io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	return b, err != nil, err
 }
 
 var bigClient = &http.Client{} // large files: no overall timeout
@@ -174,40 +205,84 @@ func downloadChecked(url, dst, sum string, progress func(done int64)) error {
 	return downloadHashed(url, dst, sum, sha1.New, progress)
 }
 
-// downloadHashed downloads url to dst (through a temporary file) and checks
-// its hash (hex).
+// downloadHashed downloads url to dst (through dst.part) and checks its hash
+// (hex). A broken connection is tried again from where it stopped; what
+// came is kept in dst.part, so the next run continues it too.
 func downloadHashed(url, dst, sum string, newHash func() hash.Hash, progress func(done int64)) error {
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	resp, err := bigClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, resp.Status)
-	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	tmp := dst + ".part"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
+	var err error
+	for n := 0; n < downloadAttempts; n++ {
+		if n > 0 {
+			time.Sleep(retryWait(n))
+		}
+		var retry bool
+		retry, err = downloadOnce(url, dst, sum, newHash, progress)
+		if err == nil || !retry {
+			return err
+		}
 	}
+	return err
+}
+
+// downloadOnce is one attempt of downloadHashed: it continues dst.part
+// with a range request when the server allows it. retry tells whether
+// another attempt may succeed.
+func downloadOnce(url, dst, sum string, newHash func() hash.Hash, progress func(done int64)) (retry bool, err error) {
+	tmp := dst + ".part"
+	f, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
 	h := newHash()
-	var done int64
+	have, err := io.Copy(h, f) // what earlier attempts received
+	if err != nil {
+		return false, err
+	}
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
+	resp, err := bigClient.Do(req)
+	if err != nil {
+		return true, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusPartialContent && have > 0:
+		// continues the part
+	case resp.StatusCode == http.StatusOK:
+		// the whole file (no ranges): start over
+		if err := f.Truncate(0); err != nil {
+			return false, err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return false, err
+		}
+		h, have = newHash(), 0
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		// the part is not a beginning of this file: start over
+		f.Truncate(0)
+		return true, fmt.Errorf("%s: %s", url, resp.Status)
+	default:
+		return retryStatus(resp.StatusCode), fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	done := have
+	if progress != nil {
+		progress(done)
+	}
 	buf := make([]byte, 256<<10)
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			if _, err := f.Write(buf[:n]); err != nil {
-				f.Close()
-				os.Remove(tmp)
-				return err
+				return false, err
 			}
 			h.Write(buf[:n])
 			done += int64(n)
@@ -219,21 +294,18 @@ func downloadHashed(url, dst, sum string, newHash func() hash.Hash, progress fun
 			break
 		}
 		if rerr != nil {
-			f.Close()
-			os.Remove(tmp)
-			return rerr
+			return true, rerr // the part is kept for the next attempt
 		}
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
+		return false, err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); sum != "" && got != sum {
 		os.Remove(tmp)
-		return fmt.Errorf("%s: checksum mismatch", url)
+		return true, fmt.Errorf("%s: checksum mismatch", url)
 	}
 	os.Remove(dst)
-	return os.Rename(tmp, dst)
+	return false, os.Rename(tmp, dst)
 }
 
 func fileSHA1(p string) string {
