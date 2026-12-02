@@ -40,10 +40,15 @@ var indexHTML string
 //go:embed ui/web.js
 var webJS string
 
-const (
-	webCookie      = "mcconv"
-	webPlaceholder = "/*MCCONV_WEB*/{}"
-)
+const webPlaceholder = "/*MCCONV_WEB*/{}"
+
+// cookieName is the cookie holding the key. Browsers share cookies between
+// the ports of 127.0.0.1, so each mcconv names its own: with one name, a
+// second mcconv replaced the first one's key and its open page got 403.
+func (s *webServer) cookieName() string {
+	_, port, _ := net.SplitHostPort(s.addr)
+	return "mcconv_" + port
+}
 
 type webServer struct {
 	key      string
@@ -141,7 +146,7 @@ func (s *webServer) hostOK(r *http.Request) bool {
 }
 
 func (s *webServer) keyOK(r *http.Request) bool {
-	c, err := r.Cookie(webCookie)
+	c, err := r.Cookie(s.cookieName())
 	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.key)) == 1
 }
 
@@ -154,7 +159,7 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" && r.Method == http.MethodGet {
 		if k := r.URL.Query().Get("k"); k != "" && subtle.ConstantTimeCompare([]byte(k), []byte(s.key)) == 1 {
-			http.SetCookie(w, &http.Cookie{Name: webCookie, Value: s.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: s.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusSeeOther) // the key leaves the address bar
 			return
 		}

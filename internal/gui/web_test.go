@@ -75,6 +75,46 @@ func startWeb(t *testing.T) (*webServer, string, *http.Client, chan struct{}) {
 	return s, "http://" + s.addr, c, done
 }
 
+// Two mcconv running at once in the same browser: cookies are shared
+// between the ports of 127.0.0.1 (as in browsers and cookiejar), and the
+// second one's key must not lock the first one's page out.
+func TestWebTwoAtOnce(t *testing.T) {
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	var bases []string
+	for i := 0; i < 2; i++ {
+		store := openUIStore(filepath.Join(t.TempDir(), "settings.json"))
+		s := newWebServer(store, "t", nil, func(*App) map[string]any {
+			return map[string]any{"mcAdd": func(a, b int) int { return a + b }}
+		})
+		l, url, err := s.listen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop, done := make(chan struct{}), make(chan struct{})
+		go func() { s.serveUntilIdle(l, stop, time.Hour, time.Hour); close(done) }()
+		t.Cleanup(func() { close(stop); <-done })
+		r, err := c.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		bases = append(bases, "http://"+s.addr)
+	}
+	for _, base := range bases {
+		req, _ := http.NewRequest("POST", base+"/call/mcAdd", strings.NewReader("[1,2]"))
+		req.Header.Set("X-Mcconv", "1")
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if r.StatusCode != 200 {
+			t.Errorf("%s after a second mcconv opened: %d", base, r.StatusCode)
+		}
+	}
+}
+
 func TestWebPage(t *testing.T) {
 	_, base, c, _ := startWeb(t)
 	r, err := c.Get(base + "/")

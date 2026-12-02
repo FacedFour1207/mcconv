@@ -6,15 +6,24 @@
   var ja = function () { return (document.documentElement.lang || '').indexOf('ja') === 0; };
   var t = function (j, e) { return ja() ? j : e; };
 
-  var lost = function () {
+  var cover = function (text) {
     if (document.getElementById('mcconv-lost')) return;
     var d = document.createElement('div');
     d.id = 'mcconv-lost';
     d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;' +
       'background:rgba(0,0,0,.72);color:#fff;font:16px/1.7 system-ui,sans-serif;text-align:center;padding:24px';
-    d.textContent = t('mcconv が終了しました。もう一度使うときは、mcconv を起動し直してください。このタブは閉じてかまいません。',
-      'mcconv has quit. Start mcconv again to use it. You can close this tab.');
+    d.textContent = text;
     document.body.appendChild(d);
+  };
+  var lost = function () {
+    cover(t('mcconv が終了しました。もう一度使うときは、mcconv を起動し直してください。このタブは閉じてかまいません。',
+      'mcconv has quit. Start mcconv again to use it. You can close this tab.'));
+  };
+  // mcconv no longer accepts this page (its key is gone from the browser,
+  // e.g. the cookies were deleted)
+  var denied = function () {
+    cover(t('この画面は mcconv につながらなくなりました。このタブを閉じて、mcconv を起動し直してください。',
+      'This page can no longer reach mcconv. Close this tab and start mcconv again.'));
   };
 
   // events; calls wait until the stream is open so that none is missed
@@ -39,6 +48,7 @@
         body: JSON.stringify(args)
       });
     }).then(function (r) {
+      if (r.status === 403) denied();
       if (!r.ok) throw new Error('mcconv: HTTP ' + r.status);
       return r.json();
     }, function (e) { lost(); throw e; }).then(function (j) {
