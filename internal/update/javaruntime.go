@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -111,6 +113,14 @@ func downloadRuntime(dataDir, component string, major int, progress func(done, t
 	var paths []string
 	var total int64
 	for p, f := range man.Files {
+		// the manifest names paths inside the runtime; anything else (a
+		// tampered answer) is refused
+		if !filepath.IsLocal(filepath.FromSlash(p)) || strings.Contains(p, "\\") {
+			return fmt.Errorf("Java runtime manifest: unsafe path %q", p)
+		}
+		if f.Type == "link" && (path.IsAbs(f.Target) || !filepath.IsLocal(filepath.FromSlash(path.Join(path.Dir(p), f.Target)))) {
+			return fmt.Errorf("Java runtime manifest: unsafe link %q -> %q", p, f.Target)
+		}
 		switch f.Type {
 		case "directory":
 			if err := os.MkdirAll(filepath.Join(tmp, filepath.FromSlash(p)), 0o755); err != nil {

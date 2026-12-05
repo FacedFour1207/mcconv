@@ -77,6 +77,7 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	jsonMode = *jsonOut
 	if flag.NArg() != 2 {
 		flag.Usage()
 		os.Exit(2)
@@ -330,7 +331,14 @@ func noChunks(st *convert.Stats, from string) error {
 	return fmt.Errorf("no chunks were converted: all %d chunks were skipped", st.Skipped)
 }
 
+// jsonMode is -progress-json: errors go to the GUI as an "error" event, so
+// it shows the reason instead of "exit status 1".
+var jsonMode bool
+
 func fatal(err error) {
+	if jsonMode {
+		jsonFatal(err)
+	}
 	cleanup()
 	fmt.Fprintln(os.Stderr, "error:", err)
 	os.Exit(1)

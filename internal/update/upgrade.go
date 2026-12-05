@@ -2,6 +2,7 @@ package update
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -197,7 +199,20 @@ func httpGetOnce(url string) ([]byte, bool, error) {
 	return b, err != nil, err
 }
 
-var bigClient = &http.Client{} // large files: no overall timeout
+// bigClient downloads large files: no overall time limit, but a server
+// that sends nothing for stallTimeout (no answer, or a connection that hangs
+// without breaking) ends the attempt, which is tried again.
+var bigClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	ResponseHeaderTimeout: time.Minute,
+	TLSHandshakeTimeout:   30 * time.Second,
+}}
+
+// stallTimeout: how long a download may receive nothing (replaced in tests).
+var stallTimeout = time.Minute
+
+// errStalled is the error of a download that received nothing for stallTimeout.
+var errStalled = errors.New("the download stopped receiving data")
 
 // downloadChecked downloads url to dst (through a temporary file) and
 // checks its SHA-1.
@@ -241,7 +256,12 @@ func downloadOnce(url, dst, sum string, newHash func() hash.Hash, progress func(
 	if err != nil {
 		return false, err
 	}
-	req, err := http.NewRequest("GET", url, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var stalled atomic.Bool // set by the watch, read here
+	watch := time.AfterFunc(stallTimeout, func() { stalled.Store(true); cancel() })
+	defer watch.Stop()
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return false, err
 	}
@@ -251,6 +271,9 @@ func downloadOnce(url, dst, sum string, newHash func() hash.Hash, progress func(
 	}
 	resp, err := bigClient.Do(req)
 	if err != nil {
+		if stalled.Load() {
+			err = errStalled
+		}
 		return true, err
 	}
 	defer resp.Body.Close()
@@ -281,6 +304,7 @@ func downloadOnce(url, dst, sum string, newHash func() hash.Hash, progress func(
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
+			watch.Reset(stallTimeout)
 			if _, err := f.Write(buf[:n]); err != nil {
 				return false, err
 			}
@@ -294,6 +318,9 @@ func downloadOnce(url, dst, sum string, newHash func() hash.Hash, progress func(
 			break
 		}
 		if rerr != nil {
+			if stalled.Load() {
+				rerr = errStalled
+			}
 			return true, rerr // the part is kept for the next attempt
 		}
 	}

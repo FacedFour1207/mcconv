@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"mcconv/internal/archive"
 	"mcconv/internal/sysinfo"
 	"mcconv/internal/update"
 )
@@ -276,6 +277,12 @@ func (s *webServer) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(".mcworld か .zip のファイルを落としてください", "Drop a .mcworld or .zip file"), http.StatusBadRequest)
 		return
 	}
+	// the page always says the size (a request without one could not be
+	// checked against the free space)
+	if r.ContentLength < 0 {
+		http.Error(w, "the file size is missing", http.StatusLengthRequired)
+		return
+	}
 	// a file that does not fit is refused before any of it is written (and
 	// before the earlier ones go)
 	if err := dropRoom(r.ContentLength, s.oldDropsSize()); err != nil {
@@ -379,7 +386,7 @@ func unzippedSize(ra io.ReaderAt, size int64) (int64, error) {
 	}
 	var n int64
 	for _, f := range z.File {
-		n += int64(f.UncompressedSize64)
+		n = archive.AddSize(n, f.UncompressedSize64)
 	}
 	return n, nil
 }

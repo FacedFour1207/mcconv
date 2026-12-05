@@ -64,7 +64,7 @@ type TablesResult struct {
 // the installed game with its data generator, and writes tables.json.gz.
 func UpdateTables(dataDir, minecraftDir string, logf func(string, ...any)) (*TablesResult, error) {
 	if minecraftDir == "" {
-		minecraftDir = filepath.Join(os.Getenv("APPDATA"), ".minecraft")
+		minecraftDir = DefaultMinecraftDir()
 	}
 	tmp, err := os.MkdirTemp("", "mcconv-tables-")
 	if err != nil {
@@ -286,20 +286,30 @@ func findJavaRuntime(component string, major int) (string, error) {
 	var cands []string
 	add := func(globs ...string) {
 		for _, g := range globs {
+			// a folder variable that is not set (APPDATA outside Windows)
+			// leaves a relative pattern: never look in the current folder
+			if !filepath.IsAbs(g) {
+				continue
+			}
 			m, _ := filepath.Glob(g)
 			sort.Sort(sort.Reverse(sort.StringSlice(m)))
 			cands = append(cands, m...)
 		}
 	}
 	appdata, local, home := os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA"), os.Getenv("USERPROFILE")
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	mc := DefaultMinecraftDir() // ~/.minecraft outside Windows
 	if component != "" {
-		add(filepath.Join(appdata, ".minecraft", "runtime", component, "*", component, "bin", exe),
+		add(filepath.Join(mc, "runtime", component, "*", component, "bin", exe),
 			filepath.Join(local, "Packages", "Microsoft.4297127D64EC6_8wekyb3d8bbwe", "LocalCache", "Local", "runtime", component, "*", component, "bin", exe),
 			filepath.Join(os.Getenv("ProgramFiles(x86)"), "Minecraft Launcher", "runtime", component, "*", component, "bin", exe))
 	}
-	add(filepath.Join(appdata, ".minecraft", "runtime", "*", "*", "*", "bin", exe),
+	add(filepath.Join(mc, "runtime", "*", "*", "*", "bin", exe),
 		filepath.Join(home, ".lunarclient", "jre", "*", "*", "bin", exe),
 		filepath.Join(appdata, "PrismLauncher", "java", "*", "bin", exe),
+		filepath.Join(home, ".local", "share", "PrismLauncher", "java", "*", "bin", exe),
 		filepath.Join(os.Getenv("JAVA_HOME"), "bin", exe),
 		filepath.Join(os.Getenv("ProgramFiles"), "Java", "*", "bin", exe),
 		filepath.Join(os.Getenv("ProgramFiles"), "Eclipse Adoptium", "*", "bin", exe),

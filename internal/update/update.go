@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,11 +28,23 @@ type JavaInstall struct {
 	Jar          string
 }
 
+// DefaultMinecraftDir is the official launcher's game folder on this system.
+func DefaultMinecraftDir() string {
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(os.Getenv("APPDATA"), ".minecraft")
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "minecraft")
+	}
+	return filepath.Join(home, ".minecraft")
+}
+
 // InstalledJava returns the stable releases in a .minecraft/versions folder
 // (one per version name).
 func InstalledJava(minecraftDir string) []JavaInstall {
 	if minecraftDir == "" {
-		minecraftDir = filepath.Join(os.Getenv("APPDATA"), ".minecraft")
+		minecraftDir = DefaultMinecraftDir()
 	}
 	jars, _ := filepath.Glob(filepath.Join(minecraftDir, "versions", "*", "*.jar"))
 	seen := map[string]bool{}

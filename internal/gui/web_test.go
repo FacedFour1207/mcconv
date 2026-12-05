@@ -346,6 +346,16 @@ func TestWebUploadRoom(t *testing.T) {
 	if _, err := os.Stat(first.Path); err != nil {
 		t.Errorf("a refused drop removed the earlier one: %v", err)
 	}
+	// a body without a size (chunked) cannot be checked: refused
+	pr, pw := io.Pipe()
+	go func() { pw.Write(b); pw.Close() }()
+	req, _ := http.NewRequest("POST", base+"/upload?name=w3.zip", pr)
+	req.Header.Set("X-Mcconv", "1")
+	if r, err := c.Do(req); err != nil || r.StatusCode != http.StatusLengthRequired {
+		t.Errorf("upload without a size: %v %v", r, err)
+	} else {
+		r.Body.Close()
+	}
 	// broken requests
 	if code, _ := post("/upload-check?size=10&at=20", nil); code != 400 {
 		t.Errorf("at past the end: %d", code)

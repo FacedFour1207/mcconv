@@ -119,3 +119,40 @@ func TestDownloadRetries(t *testing.T) {
 		t.Errorf("wrong content after continuing (%d bytes)", len(b))
 	}
 }
+
+// A server that stops sending without closing the connection: the attempt
+// ends after stallTimeout and the next one continues the part.
+func TestDownloadStall(t *testing.T) {
+	old := stallTimeout
+	stallTimeout = 300 * time.Millisecond
+	defer func() { stallTimeout = old }()
+	data := bytes.Repeat([]byte("stall "), 100000)
+	s := sha256.Sum256(data)
+	sum := hex.EncodeToString(s[:])
+	hang := make(chan struct{})
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 1 {
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			w.Write(data[:len(data)/2])
+			w.(http.Flusher).Flush()
+			<-hang // sends nothing more, keeps the connection
+			return
+		}
+		http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(data))
+	}))
+	// the hanging handler is let go before the server waits for it
+	defer srv.Close()
+	defer close(hang)
+	dst := filepath.Join(t.TempDir(), "s.jar")
+	start := time.Now()
+	if err := downloadHashed(srv.URL, dst, sum, sha256.New, nil); err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	if b, _ := os.ReadFile(dst); !bytes.Equal(b, data) {
+		t.Errorf("wrong content (%d bytes)", len(b))
+	}
+	if n.Load() != 2 || time.Since(start) > 10*time.Second {
+		t.Errorf("%d requests in %v", n.Load(), time.Since(start))
+	}
+}

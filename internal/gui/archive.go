@@ -91,11 +91,16 @@ func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
 		pick = append(pick, regions[i*len(regions)/min(8, len(regions))])
 	}
 	for _, n := range pick {
+		// a crafted archive ("../") must not write outside tmp
+		clean, ok := archive.SafePath(n)
+		if !ok {
+			continue
+		}
 		b, err := archive.ReadFile(p, w, n)
 		if err != nil {
 			continue
 		}
-		out := filepath.Join(tmp, filepath.FromSlash(n))
+		out := filepath.Join(tmp, filepath.FromSlash(clean))
 		os.MkdirAll(filepath.Dir(out), 0o755)
 		os.WriteFile(out, b, 0o644)
 	}

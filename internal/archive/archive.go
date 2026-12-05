@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -102,9 +103,30 @@ func Size(p string) int64 {
 	defer r.Close()
 	var n int64
 	for _, f := range r.File {
-		n += int64(f.UncompressedSize64)
+		n = AddSize(n, f.UncompressedSize64)
 	}
 	return n
+}
+
+// AddSize adds a size an archive declares to n (>= 0) without overflowing:
+// a crafted archive could declare sizes that wrap around to a small or
+// negative total and pass the free space check.
+func AddSize(n int64, size uint64) int64 {
+	if size > uint64(math.MaxInt64-n) {
+		return math.MaxInt64
+	}
+	return n + int64(size)
+}
+
+// SafePath cleans a path inside an archive ("/"-separated, relative to the
+// world) and reports whether it stays inside: no "../", no absolute path,
+// no drive.
+func SafePath(rel string) (string, bool) {
+	clean := path.Clean(strings.ReplaceAll(rel, "\\", "/"))
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) || strings.Contains(clean, ":") {
+		return "", false
+	}
+	return clean, true
 }
 
 // WorkDir is the folder next to the archive where it is unpacked; the world
@@ -166,7 +188,7 @@ func Unpack(p string, cancel <-chan struct{}, progress func(done, total int64)) 
 	defer r.Close()
 	var total, done int64
 	for _, f := range r.File {
-		total += int64(f.UncompressedSize64)
+		total = AddSize(total, f.UncompressedSize64)
 	}
 	for _, f := range r.File {
 		select {
@@ -183,8 +205,8 @@ func Unpack(p string, cancel <-chan struct{}, progress func(done, total int64)) 
 			continue
 		}
 		// never write outside the folder ("../" in a crafted archive)
-		clean := path.Clean(rel)
-		if clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) || strings.Contains(clean, ":") {
+		clean, ok := SafePath(rel)
+		if !ok {
 			return "", fmt.Errorf("%s: unsafe path %q in the archive", filepath.Base(p), f.Name)
 		}
 		out := filepath.Join(dst, filepath.FromSlash(clean))
