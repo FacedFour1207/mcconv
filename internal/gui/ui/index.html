@@ -1458,7 +1458,9 @@ function renderRunning(full) {
   const st = j.total < 0 && j.step ? j.step : null; // upgrading an old world
   const pct = st ? (st.n > 0 ? Math.min(100, st.d * 100 / st.n) : null) : j.total > 0 ? Math.min(100, j.done * 100 / j.total) : null;
   const elapsed = ((j.paused ? j.pauseAt : performance.now()) - j.start) / 1000;
-  const gen = st && st.s === 'generate';
+  // the servers' steps count chunks too: their speed comes from the step
+  // events (j.grate), the conversion's from its own progress (j.rate)
+  const gen = st && (st.s === 'generate' || st.s === 'upgrade');
   const rate = gen ? j.grate : j.rate;
   const eta = gen ? (j.grate > 0 ? (st.n - st.d) / j.grate : NaN) : pct != null && j.rate > 0 ? (j.total - j.done) / j.rate : NaN;
   const C = 2 * Math.PI * 82;
@@ -1800,7 +1802,8 @@ window.__mc = ev => {
         stepStart(j, 'copy');
         if (ev.n > 0 && ev.d >= ev.n) stepDone(j, 'copy');
       } else reach(j, ev.s);
-      if (ev.s === 'generate') { // speed over the last minute (the server works in bursts)
+      if (ev.s === 'generate' || ev.s === 'upgrade') { // speed over the last minute (the server works in bursts)
+        if (j.gstep !== ev.s) { j.gstep = ev.s; j.gsamples = null; j.grate = 0; } // upgrade, then generate
         const now = performance.now(), g = j.gsamples || (j.gsamples = []);
         g.push([now, ev.d]); while (g.length > 2 && now - g[0][0] > 60000) g.shift();
         if (g[g.length - 1][0] - g[0][0] > 5000) j.grate = (g[g.length - 1][1] - g[0][1]) / ((g[g.length - 1][0] - g[0][0]) / 1000);
