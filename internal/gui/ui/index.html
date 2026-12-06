@@ -262,7 +262,10 @@ main {
   .pane > .card > .card-h { display: flex; }
   .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .setup-grid .pane, .setup-grid:not([data-tab="repl"]) .col-r { display: flex; }
-  .col-r { position: sticky; top: 0; max-height: calc(100vh - 230px); overflow-y: auto; border-radius: var(--radius); }
+  /* the two columns scroll on their own (the replacement rows can be long) */
+  main[data-view="setup"] .side-body { overflow: hidden; }
+  .side-body > .setup-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .col-l, .col-r { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); }
   .startbar { align-items: flex-end; }
   .spacewarn { width: min(100%, 520px); }
   .startbar .btn { width: min(100%, 420px); }
@@ -1086,6 +1089,8 @@ function genHTML(w) {
 function renderSide() {
   const side = $('#side');
   const key = S.view + '|' + (S.sel ? S.sel.path : '');
+  // the columns scroll on their own when wide: keep where they were
+  const colScroll = key === S.sideKey ? [...side.querySelectorAll('.col-l, .col-r')].map(c => c.scrollTop) : [];
   if (key !== S.sideKey) {
     S.sideKey = key;
     requestAnimationFrame(() => { side.scrollTop = 0; window.scrollTo(0, 0); });
@@ -1166,6 +1171,7 @@ function renderSide() {
       ${S.dims.size && genChecking(S.sel) ? `<div class="hint" aria-live="polite">${t('生成途中のチャンクがないか調べています…', 'Checking for unfinished chunks…')}</div>` : ''}
       ${S.sel.edition === 'java' && S.gen[S.sel.path] && S.gen[S.sel.path].failed ? `<div class="hint">${t('生成途中のチャンクがあるかを調べられませんでした。地球マップなどの配布マップは、「Java版 のサーバーで生成を終わらせてから変換」をオンにしてください。', 'Could not check for unfinished chunks. For downloadable maps (Earth maps, for example), turn on "Finish generating with a Java server first".')}</div>` : ''}
       <button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
+  side.querySelectorAll('.col-l, .col-r').forEach((c, i) => { if (colScroll[i]) c.scrollTop = colScroll[i]; });
   side.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
     S.ptab = b.dataset.ptab;
     $('#setup-grid').dataset.tab = S.ptab;
@@ -1456,8 +1462,8 @@ function openPicker(inp) {
   renderPicker();
   BP.el.hidden = false;
   placePicker();
-  const body = inp.closest('.side-body');
-  if (body && !body.dataset.bpScroll) { body.dataset.bpScroll = 1; body.addEventListener('scroll', () => { if (BP.input) placePicker(); }); }
+  // follow the box when anything around it scrolls (the page or a column)
+  if (!BP.scroll) { BP.scroll = true; document.addEventListener('scroll', e => { if (BP.input && !BP.el.contains(e.target)) placePicker(); }, true); }
 }
 function closePicker() { if (BP.el) BP.el.hidden = true; BP.input = null; }
 function placePicker() {
