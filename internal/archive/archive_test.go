@@ -106,3 +106,44 @@ func TestPack(t *testing.T) {
 		}
 	}
 }
+
+// One opened archive serves the world, its files and its list.
+func TestReader(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "w.zip")
+	writeZip(t, p, map[string]string{
+		"Steve's world/level.dat":              "L",
+		"Steve's world/region/r.0.0.mca":       "R",
+		`Steve's world\DIM-1\region\r.0.0.mca`: "N", // Windows separators
+		"Steve's world/data/":                  "",
+		"other.txt":                            "x",
+	})
+	r, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if r.World != (World{Prefix: "Steve's world/", Edition: "java"}) {
+		t.Fatalf("world %+v", r.World)
+	}
+	for name, want := range map[string]string{"level.dat": "L", "region/r.0.0.mca": "R", "DIM-1/region/r.0.0.mca": "N"} {
+		if b, err := r.ReadFile(name); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", name, b, err)
+		}
+	}
+	if _, err := r.ReadFile("other.txt"); err == nil {
+		t.Error("a file outside the world was read")
+	}
+	got := map[string]bool{}
+	for _, n := range r.List() {
+		got[n] = true
+	}
+	if len(got) != 3 || !got["level.dat"] || !got["region/r.0.0.mca"] || !got["DIM-1/region/r.0.0.mca"] {
+		t.Errorf("list %v", got)
+	}
+	if b, err := ReadFile(p, r.World, "level.dat"); err != nil || string(b) != "L" {
+		t.Errorf("ReadFile: %q %v", b, err)
+	}
+	if _, err := Open(filepath.Join(t.TempDir(), "none.zip")); err == nil {
+		t.Error("a missing archive was opened")
+	}
+}

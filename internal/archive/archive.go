@@ -39,17 +39,78 @@ type World struct {
 	Edition string // "java" | "bedrock"
 }
 
+// Reader is an archive opened once to read several of its world's files:
+// the zip's table of contents is read a single time.
+type Reader struct {
+	World World
+	zr    *zip.ReadCloser
+	names []string             // every entry, "/"-separated, in zip order
+	files map[string]*zip.File // by that name (the first of duplicates)
+}
+
+// Open opens the archive and finds its world (see Find).
+func Open(p string) (*Reader, error) {
+	zr, err := zip.OpenReader(p)
+	if err != nil {
+		return nil, err
+	}
+	r := &Reader{zr: zr, files: make(map[string]*zip.File, len(zr.File))}
+	for _, f := range zr.File {
+		name := strings.ReplaceAll(f.Name, "\\", "/")
+		r.names = append(r.names, name)
+		if _, dup := r.files[name]; !dup {
+			r.files[name] = f
+		}
+	}
+	if r.World, err = findWorld(r.names, p); err != nil {
+		zr.Close()
+		return nil, err
+	}
+	return r, nil
+}
+
+// Close closes the archive.
+func (r *Reader) Close() error { return r.zr.Close() }
+
+// ReadFile reads one file of the world (name relative to the world).
+func (r *Reader) ReadFile(name string) ([]byte, error) {
+	f, ok := r.files[r.World.Prefix+name]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(io.LimitReader(rc, 64<<20))
+}
+
+// List returns the names of the world's files (relative to the world).
+func (r *Reader) List() []string {
+	var out []string
+	for _, name := range r.names {
+		if strings.HasPrefix(name, r.World.Prefix) && !strings.HasSuffix(name, "/") {
+			out = append(out, strings.TrimPrefix(name, r.World.Prefix))
+		}
+	}
+	return out
+}
+
 // Find looks for the world: level.dat at the top or one folder down.
 func Find(p string) (World, error) {
-	r, err := zip.OpenReader(p)
+	r, err := Open(p)
 	if err != nil {
 		return World{}, err
 	}
 	defer r.Close()
+	return r.World, nil
+}
+
+func findWorld(names []string, p string) (World, error) {
 	best := ""
 	found := false
-	for _, f := range r.File {
-		name := strings.ReplaceAll(f.Name, "\\", "/")
+	for _, name := range names {
 		if path.Base(name) != "level.dat" {
 			continue
 		}
@@ -65,8 +126,8 @@ func Find(p string) (World, error) {
 		return World{}, fmt.Errorf("%s has no Minecraft world (no level.dat at the top or in its folder)", filepath.Base(p))
 	}
 	w := World{Prefix: best, Edition: "java"}
-	for _, f := range r.File {
-		if strings.HasPrefix(strings.ReplaceAll(f.Name, "\\", "/"), best+"db/") {
+	for _, name := range names {
+		if strings.HasPrefix(name, best+"db/") {
 			w.Edition = "bedrock"
 			break
 		}
@@ -76,22 +137,13 @@ func Find(p string) (World, error) {
 
 // ReadFile reads one file of the world (name relative to the world).
 func ReadFile(p string, w World, name string) ([]byte, error) {
-	r, err := zip.OpenReader(p)
+	r, err := Open(p)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	for _, f := range r.File {
-		if strings.ReplaceAll(f.Name, "\\", "/") == w.Prefix+name {
-			rc, err := f.Open()
-			if err != nil {
-				return nil, err
-			}
-			defer rc.Close()
-			return io.ReadAll(io.LimitReader(rc, 64<<20))
-		}
-	}
-	return nil, fs.ErrNotExist
+	r.World = w
+	return r.ReadFile(name)
 }
 
 // Size is the unpacked size of the world.
@@ -358,17 +410,11 @@ func Pack(dir, dst, inner string, cancel <-chan struct{}, progress func(done, to
 
 // List returns the names of the world's files (relative to the world).
 func List(p string, w World) ([]string, error) {
-	r, err := zip.OpenReader(p)
+	r, err := Open(p)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	var out []string
-	for _, f := range r.File {
-		name := strings.ReplaceAll(f.Name, "\\", "/")
-		if strings.HasPrefix(name, w.Prefix) && !strings.HasSuffix(name, "/") {
-			out = append(out, strings.TrimPrefix(name, w.Prefix))
-		}
-	}
-	return out, nil
+	r.World = w
+	return r.List(), nil
 }

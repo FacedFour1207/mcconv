@@ -17,21 +17,22 @@ import (
 // the list needs (level.dat, the name, the icon) are read into a temporary
 // folder and inspected like a world folder.
 func inspectArchive(p string) (*WorldInfo, error) {
-	w, err := archive.Find(p)
+	r, err := archive.Open(p)
 	if err != nil {
 		return nil, err
 	}
+	defer r.Close()
 	tmp, err := os.MkdirTemp("", "mcconv-peek")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
 	for _, name := range []string{"level.dat", "levelname.txt", "icon.png", "world_icon.jpeg"} {
-		if b, err := archive.ReadFile(p, w, name); err == nil {
+		if b, err := r.ReadFile(name); err == nil {
 			os.WriteFile(filepath.Join(tmp, name), b, 0o644)
 		}
 	}
-	if w.Edition == "bedrock" {
+	if r.World.Edition == "bedrock" {
 		os.Mkdir(filepath.Join(tmp, "db"), 0o755)
 	}
 	info, err := inspectWorld(tmp)
@@ -64,20 +65,21 @@ var regionName = regexp.MustCompile(`^r\.-?\d+\.-?\d+\.mca$`)
 // a few region files spread over the chosen dimensions are unpacked into a
 // temporary world and sampled there.
 func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
-	w, err := archive.Find(p)
-	if err != nil || w.Edition != "java" {
-		return 0, 0
-	}
-	names, err := archive.List(p, w)
+	r, err := archive.Open(p)
 	if err != nil {
 		return 0, 0
 	}
+	defer r.Close()
+	if r.World.Edition != "java" {
+		return 0, 0
+	}
+	names := r.List()
 	tmp, err := os.MkdirTemp("", "mcconv-sample")
 	if err != nil {
 		return 0, 0
 	}
 	defer os.RemoveAll(tmp)
-	if b, err := archive.ReadFile(p, w, "level.dat"); err == nil {
+	if b, err := r.ReadFile("level.dat"); err == nil {
 		os.WriteFile(filepath.Join(tmp, "level.dat"), b, 0o644)
 	}
 	// the 26.x layout is told by its dimensions folder, as in java.Open
@@ -121,7 +123,7 @@ func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
 		if !ok {
 			continue
 		}
-		b, err := archive.ReadFile(p, w, n)
+		b, err := r.ReadFile(n)
 		if err != nil {
 			continue
 		}
