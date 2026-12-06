@@ -72,6 +72,19 @@
     };
   }
 
+  // a block replacement file is downloaded (the Windows window asks where)
+  if (!window.mcSaveReplace) {
+    window.mcSaveReplace = function (name, content) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      return Promise.resolve(t('ダウンロード (' + name + ')', 'Downloads (' + name + ')'));
+    };
+  }
+
   // dropped files: the browser never tells the path, so the file is sent
   // to mcconv, which keeps it in a temporary folder
   window.__mcUpload = function (dt) {

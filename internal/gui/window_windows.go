@@ -115,6 +115,15 @@ func Run(force bool) error {
 			return fileDialog(hwnd, true, tr("ワールドを保存", "Save the world"), downloadsDir(), defName, ext, filter, "*."+ext)
 		})
 	})
+	// a block replacement file (the browser version downloads it instead)
+	bind("mcSaveReplace", func(defName, content string) (string, error) {
+		p := fileDialog(hwnd, true, tr("置き換えルールを保存", "Save the replacement rules"), downloadsDir(), defName, "json",
+			tr("置き換えルール (*.json)", "Replacement rules (*.json)"), "*.json")
+		if p == "" {
+			return "", nil
+		}
+		return p, os.WriteFile(p, []byte(content), 0o644)
+	})
 	bind("mcPickWorldFile", func() string {
 		return fileDialog(hwnd, false, tr("変換するワールドのファイルを選択", "Choose the world file to convert"), "", "", "",
 			tr("Minecraft のワールド (*.mcworld, *.zip)", "Minecraft worlds (*.mcworld, *.zip)"), "*.mcworld;*.zip")

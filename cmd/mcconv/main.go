@@ -67,7 +67,7 @@ func main() {
 		genServers = flag.Int("generate-servers", 0, "servers that generate at the same time for -generate: 1 or 2 (about twice as fast; the world is split in two with an overlap, so there is no seam). 0 = 2 for worlds at least 8 region files wide")
 		keepGen    = flag.Bool("keep-generated", false, "keep the generated Java copy (next to the input: <input>.mcconv-generate) after converting (-generate)")
 		noSpace    = flag.Bool("no-space-check", false, "do not check the free disk space before starting")
-		replace    = flag.String("replace", "", "replace blocks: from=to,from=to (source edition id = target edition id, e.g. barrier=invisible_bedrock; add-on / mod ids may have states: stone=addon:custom_block[stage=1])")
+		replace    = flag.String("replace", "", "replace blocks: from=to,from=to (source edition id = target edition id, e.g. barrier=invisible_bedrock; add-on / mod ids may have states: stone=addon:custom_block[stage=1]), or @file.json saved by the GUI")
 	)
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: mcconv [options] <input world> <output world>\n")
@@ -174,7 +174,14 @@ func main() {
 		IncludeUnfinished: *unfinished,
 		LevelName:         *name,
 	}
-	if opts.Replace, err = convert.ParseReplace(*replace); err != nil {
+	spec := *replace
+	if file, ok := strings.CutPrefix(spec, "@"); ok {
+		// a file saved from the GUI's block replacement
+		if spec, err = convert.ReadReplaceFile(file, target); err != nil {
+			fatal(err)
+		}
+	}
+	if opts.Replace, err = convert.ParseReplace(spec); err != nil {
 		fatal(err)
 	}
 	for _, d := range strings.Split(*dims, ",") {
