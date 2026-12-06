@@ -62,7 +62,8 @@ func TestRuntimeDownloadContinues(t *testing.T) {
 	}
 	broken.Store(false)
 	var last, total int64
-	if err := downloadRuntime(data, "java-runtime-test", 0, func(d, n int64) { last, total = d, n }); err != nil {
+	// the files come at the same time: the progress is called from each
+	if err := downloadRuntime(data, "java-runtime-test", 0, func(d, n int64) { mu.Lock(); last, total = max(last, d), n; mu.Unlock() }); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range files {
