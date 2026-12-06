@@ -3,6 +3,7 @@ package update
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 
 // Mojang's Java runtimes (the ones the official launcher installs), used
 // when no suitable Java is installed.
-const javaRuntimeIndex = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
+var javaRuntimeIndex = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
 
 // runtimePlatform is Mojang's name for this system, "" where Mojang has no
 // runtimes (Linux on ARM, e.g. a Raspberry Pi): Eclipse Temurin is used
@@ -108,8 +109,9 @@ func downloadRuntime(dataDir, component string, major int, progress func(done, t
 		return err
 	}
 	final := filepath.Join(dataDir, "runtime", component)
+	// what an earlier, broken run received is kept in tmp: files whose
+	// checksum matches are not downloaded again
 	tmp := final + ".part"
-	os.RemoveAll(tmp)
 	var paths []string
 	var total int64
 	for p, f := range man.Files {
@@ -150,6 +152,10 @@ func downloadRuntime(dataDir, component string, major int, progress func(done, t
 				}
 				f := man.Files[paths[i]]
 				dst := filepath.Join(tmp, filepath.FromSlash(paths[i]))
+				if fileSHA1(dst) == f.Downloads.Raw.SHA1 {
+					progress(done.Add(f.Downloads.Raw.Size), total)
+					continue
+				}
 				var last int64
 				err := downloadChecked(f.Downloads.Raw.URL, dst, f.Downloads.Raw.SHA1, func(n int64) {
 					progress(done.Add(n-last), total)
@@ -167,9 +173,22 @@ func downloadRuntime(dataDir, component string, major int, progress func(done, t
 	}
 	wg.Wait()
 	if firstErr != nil {
-		os.RemoveAll(tmp)
-		return firstErr
+		return firstErr // tmp is kept for the next run
 	}
+	// files of an older runtime left in tmp are not part of this one
+	filepath.WalkDir(tmp, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(tmp, p)
+		if err != nil {
+			return nil
+		}
+		if f, ok := man.Files[filepath.ToSlash(rel)]; !ok || f.Type != "file" {
+			os.Remove(p)
+		}
+		return nil
+	})
 	if runtime.GOOS != "windows" {
 		for p, f := range man.Files {
 			if f.Type == "link" {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"mcconv/internal/archive"
+	"mcconv/internal/java"
 	"mcconv/internal/update"
 	"mcconv/internal/world"
 )
@@ -57,11 +58,11 @@ func genSource(p string) string {
 	return p
 }
 
-var regionName = regexp.MustCompile(`(^|/)region/r\.-?\d+\.-?\d+\.mca$`)
+var regionName = regexp.MustCompile(`^r\.-?\d+\.-?\d+\.mca$`)
 
 // sampleArchive looks for unfinished chunks in a world that is still packed:
-// a few region files spread over the world are unpacked into a temporary
-// world and sampled there.
+// a few region files spread over the chosen dimensions are unpacked into a
+// temporary world and sampled there.
 func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
 	w, err := archive.Find(p)
 	if err != nil || w.Edition != "java" {
@@ -71,22 +72,46 @@ func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
 	if err != nil {
 		return 0, 0
 	}
-	var regions []string
+	tmp, err := os.MkdirTemp("", "mcconv-sample")
+	if err != nil {
+		return 0, 0
+	}
+	defer os.RemoveAll(tmp)
+	if b, err := archive.ReadFile(p, w, "level.dat"); err == nil {
+		os.WriteFile(filepath.Join(tmp, "level.dat"), b, 0o644)
+	}
+	// the 26.x layout is told by its dimensions folder, as in java.Open
 	for _, n := range names {
-		if regionName.MatchString(n) && !strings.Contains(n, "the_nether") && !strings.Contains(n, "the_end") && !strings.Contains(n, "DIM") {
-			regions = append(regions, n)
+		if strings.HasPrefix(n, "dimensions/minecraft/overworld/") {
+			os.MkdirAll(filepath.Join(tmp, "dimensions", "minecraft", "overworld"), 0o755)
+			break
+		}
+	}
+	jw, err := java.Open(tmp)
+	if err != nil {
+		return 0, 0
+	}
+	var regions []string
+	for _, d := range dims {
+		rel, err := filepath.Rel(tmp, jw.RegionDir(d))
+		if err != nil {
+			continue
+		}
+		dir := filepath.ToSlash(rel) + "/"
+		if dir == "./" {
+			dir = ""
+		}
+		for _, n := range names {
+			if strings.HasPrefix(n, dir) && regionName.MatchString(n[len(dir):]) {
+				regions = append(regions, n)
+			}
 		}
 	}
 	if len(regions) == 0 {
 		return 0, 0
 	}
 	sort.Strings(regions)
-	tmp, err := os.MkdirTemp("", "mcconv-sample")
-	if err != nil {
-		return 0, 0
-	}
-	defer os.RemoveAll(tmp)
-	pick := append([]string{"level.dat"}, regions[0])
+	pick := []string{regions[0]}
 	for i := 1; i < 8 && i < len(regions); i++ {
 		pick = append(pick, regions[i*len(regions)/min(8, len(regions))])
 	}
@@ -104,5 +129,5 @@ func sampleArchive(p string, dims []world.Dimension) (sampled, unfinished int) {
 		os.MkdirAll(filepath.Dir(out), 0o755)
 		os.WriteFile(out, b, 0o644)
 	}
-	return update.SampleUnfinished(tmp, []world.Dimension{world.Overworld}, 256)
+	return update.SampleUnfinished(tmp, dims, 256)
 }

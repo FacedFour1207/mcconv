@@ -289,6 +289,7 @@ main {
 .field { display: flex; flex-direction: column; gap: 7px; }
 .field > label, .label { font-size: 12.5px; font-weight: 650; color: var(--text-2); }
 .hint { font-size: 12px; color: var(--text-3); line-height: 1.5; }
+.hint.warn { color: var(--danger); }
 .input, select.input {
   height: 40px; border-radius: 11px; padding: 0 12px; outline: 0; width: 100%;
   background: var(--surface-solid); border: 1px solid var(--border-strong);
@@ -884,15 +885,51 @@ async function select(w) {
   renderSide();
   if (w.edition === 'java') loadGenInfo(w);
 }
-async function loadGenInfo(w) {
+// fresh: the dimensions changed, so the earlier answer no longer holds
+let genSeq = 0;
+async function loadGenInfo(w, fresh) {
+  const seq = ++genSeq;
+  if (fresh) delete S.gen[w.path];
   try {
     const g = await mcGenInfo(w.path, [...S.dims]);
+    if (seq !== genSeq) return; // a newer check is running
     S.gen[w.path] = g;
   } catch (e) {
+    if (seq !== genSeq) return;
     // the start button waits for this: let it go, the switch stays off
     if (!S.gen[w.path]) S.gen[w.path] = { sampled: 0, unfinished: 0, failed: true };
   }
   if (S.sel && S.sel.path === w.path && S.view === 'setup') renderSide();
+}
+
+// errHint explains common failures in plain words ([ja, en]); the error
+// itself stays in the box above it. The first match wins.
+const ERR_HINTS = [
+  [/^download |connection reset|i\/o timeout|no such host|TLS handshake|unexpected EOF/i,
+    'インターネットからのダウンロードが途中で切れました (何回かやり直しても、つながりませんでした)。接続を確かめて、もう一度変換してください。受け取った分は残してあるので、多くの場合は続きから受け取ります。VPN やセキュリティソフトが通信を止めていることもあります。',
+    'A download from the internet broke off (retrying did not help). Check the connection and convert again; what was received is kept, so it usually continues. A VPN or security software may also block it.'],
+  [/no space left|not enough space|disk full/i,
+    'ディスクの空きが足りなくなりました。いらないファイルを消すか、保存先を空きの多いドライブにして、もう一度変換してください。',
+    'The disk ran out of space. Free some space or save to a drive with more room, and convert again.'],
+  [/OutOfMemoryError|could not reserve enough space|cannot allocate memory|signal: killed/i,
+    'Minecraft のサーバーのメモリが足りなくなりました。ほかのアプリ (ブラウザやゲームなど) を閉じてから、もう一度変換してください。生成のときは、「同時に動かすサーバー」を 1 台にすると、1 台が多くのメモリを使えます。',
+    'The Minecraft server ran out of memory. Close other apps (browsers, games) and convert again. When generating, set "Servers at the same time" to 1 so that one can use more memory.'],
+  [/UnsupportedClassVersionError|compiled by a more recent version/i,
+    'Minecraft のサーバーに合わない、古い Java が使われました。mcconv のデータフォルダの中の runtime フォルダを消して、もう一度変換すると、合う Java を受け取り直します。',
+    'An older Java that does not fit the Minecraft server was used. Delete the runtime folder in the mcconv data folder and convert again to download a fitting Java.'],
+  [/^start (the (official )?Minecraft server|Paper):/i,
+    'Minecraft のサーバーを起動できませんでした。セキュリティソフトが Java を止めていないか確かめてください。',
+    'The Minecraft server could not be started. Check whether security software blocks Java.'],
+  [/did not answer in|has not responded|stopped responding/i,
+    'Minecraft のサーバーが応答しなくなりました。PC が重いときに起きます。ほかのアプリを閉じてから、もう一度変換してください。生成のときは、「同時に動かすサーバー」を 1 台にすると軽くなります。',
+    'The Minecraft server stopped responding, which happens when the PC is busy. Close other apps and convert again. When generating, setting "Servers at the same time" to 1 is lighter.'],
+  [/Minecraft server failed|server did not stop normally/i,
+    'Minecraft のサーバーの中でエラーが起きました。ワールドが壊れているか、MOD やデータパックが合っていないことがあります。続くときは、下のログを Issues に貼ってください。',
+    'An error happened inside the Minecraft server. The world may be damaged, or a mod or data pack may not fit. If it keeps happening, please post the log below in Issues.'],
+];
+function errHint(err) {
+  const h = err && ERR_HINTS.find(([re]) => re.test(err));
+  return h ? [h[1], h[2]] : null;
 }
 
 /* ---------- side panel ---------- */
@@ -1073,7 +1110,8 @@ function renderSide() {
         <div class="card-h">${icon('sliders')}${t('詳細設定', 'Advanced')}</div>
         <div class="grp"><div class="grp-h">${t('出力', 'Output')}</div>
         <div class="field"><span class="label">${t('ディメンション', 'Dimensions')}</span>
-          <div class="chips">${DIMS.map(([k, l, le]) => `<button class="chip ${S.dims.has(k) ? 'on' : ''}" data-dim="${k}">${icon('check', 'ck')}${t(l, le)}</button>`).join('')}</div></div>
+          <div class="chips">${DIMS.map(([k, l, le]) => `<button class="chip ${S.dims.has(k) ? 'on' : ''}" data-dim="${k}" aria-pressed="${S.dims.has(k)}">${icon('check', 'ck')}${t(l, le)}</button>`).join('')}</div>
+          ${S.dims.size ? '' : `<div class="hint warn">${t('ディメンションを 1 つ以上選んでください。', 'Choose at least one dimension.')}</div>`}</div>
         <div class="field"><span class="label">${t('出力の圧縮', 'Compression')}</span>
           <div class="seg full" id="f-comp">${COMP.map(([v, l, h, le, he]) => `<button data-v="${v}" class="${S.comp === v ? 'on' : ''}" title="${t(h, he)}">${t(l, le)}</button>`).join('')}</div>
           <div class="hint">${(c => t(c[2], c[4]))(COMP.find(c => c[0] === S.comp))}</div></div>
@@ -1102,8 +1140,9 @@ function renderSide() {
     <div class="startbar">${S.spaceWarn ? `<div class="spacewarn" role="alert">
       <div><b>${t('空き容量が不足しています。', 'Not enough free space.')}</b><br>${t(`予想必要容量：${esc(S.spaceWarn.need)}　空き容量：${esc(S.spaceWarn.free)}`, `Estimated need: ${esc(S.spaceWarn.need)} &nbsp; Free: ${esc(S.spaceWarn.free)}`)}</div>
       <label class="eula"><input type="checkbox" id="f-ignspace" ${S.ignoreSpace ? 'checked' : ''}><span>${t('警告を無視して変換する', 'Convert anyway')}</span></label></div>` : ''}
-      ${genChecking(S.sel) ? `<div class="hint" aria-live="polite">${t('生成途中のチャンクがないか調べています…', 'Checking for unfinished chunks…')}</div>` : ''}
-      ${S.sel.edition === 'java' && S.gen[S.sel.path] && S.gen[S.sel.path].failed ? `<div class="hint">${t('生成途中のチャンクがあるかを調べられませんでした。地球マップなどの配布マップは、「詳細設定」の「生成」をオンにしてください。', 'Could not check for unfinished chunks. For downloadable maps (Earth maps, for example), turn on "Generation" under "Advanced".')}</div>` : ''}
+      ${S.dims.size ? '' : `<div class="hint">${t('「詳細設定」でディメンションを 1 つ以上選んでください。', 'Choose at least one dimension under "Advanced".')}</div>`}
+      ${S.dims.size && genChecking(S.sel) ? `<div class="hint" aria-live="polite">${t('生成途中のチャンクがないか調べています…', 'Checking for unfinished chunks…')}</div>` : ''}
+      ${S.sel.edition === 'java' && S.gen[S.sel.path] && S.gen[S.sel.path].failed ? `<div class="hint">${t('生成途中のチャンクがあるかを調べられませんでした。地球マップなどの配布マップは、「Java版 のサーバーで生成を終わらせてから変換」をオンにしてください。', 'Could not check for unfinished chunks. For downloadable maps (Earth maps, for example), turn on "Finish generating with a Java server first".')}</div>` : ''}
       <button class="btn primary big" id="btn-start" ${blocked ? 'disabled' : ''}>${icon('play')}${t('変換を開始', 'Start converting')}</button></div>`;
   side.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
     S.ptab = b.dataset.ptab;
@@ -1149,8 +1188,9 @@ function renderSide() {
   side.querySelectorAll('[data-dim]').forEach(b => b.onclick = () => {
     const k = b.dataset.dim;
     S.dims.has(k) ? S.dims.delete(k) : S.dims.add(k);
-    b.classList.toggle('on', S.dims.has(k));
     savePrefs();
+    if (S.sel.edition === 'java' && S.dims.size) loadGenInfo(S.sel, true);
+    renderSide();
   });
   side.querySelectorAll('#f-comp button').forEach(b => b.onclick = () => { S.comp = +b.dataset.v; savePrefs(); renderSide(); });
   const workersSet = (v, from) => {
@@ -1191,7 +1231,7 @@ const isCustomID = s => { const m = /^\s*([^:[\s]+)\s*:/.exec(s); return !!m && 
 // would skip the generation that may be needed (and convert nothing)
 function genChecking(w) { return !!w && w.edition === 'java' && !S.gen[w.path]; }
 function startBlocked() {
-  return !S.dest || genChecking(S.sel) || (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
+  return !S.dest || !S.dims.size || genChecking(S.sel) || (S.spaceWarn && !S.ignoreSpace) || (tooNew(S.sel) && S.sel.edition === 'java' && !S.force) || ((isOld(S.sel) || genOn(S.sel)) && !S.eula) || replErrs().some(Boolean);
 }
 function updateStartBtn() { const b = $('#btn-start'); if (b) b.disabled = startBlocked(); }
 function replCount() { return replRows().filter(r => r.from.trim() && r.to.trim()).length; }
@@ -1736,9 +1776,7 @@ function renderResult() {
         <h3>${paused ? t('一時停止しました', 'Paused') : canceled ? t('変換を中止しました', 'Conversion canceled') : nc ? t('変換できたチャンクがありませんでした', 'No chunks could be converted') : t('変換に失敗しました', 'Conversion failed')}</h3>
         <p>${msg}</p>
         ${nc ? `<div class="errbox">${ncText}</div>` : !canceled && !paused && j.err ? `<div class="errbox">${esc(j.err)}</div>` : ''}
-        ${!nc && !canceled && !paused && /^download |connection reset|i\/o timeout|no such host|TLS handshake|unexpected EOF/i.test(j.err || '') ? `<p class="hint">${t(
-          'インターネットからのダウンロードが途中で切れました (何回かやり直しても、つながりませんでした)。接続を確かめて、もう一度変換してください。受け取った分は残してあるので、多くの場合は続きから受け取ります。VPN やセキュリティソフトが通信を止めていることもあります。',
-          'A download from the internet broke off (retrying did not help). Check the connection and convert again; what was received is kept, so it usually continues. A VPN or security software may also block it.')}</p>` : ''}</div>
+        ${!nc && !canceled && !paused && errHint(j.err) ? `<p class="hint">${t(...errHint(j.err))}</p>` : ''}</div>
       ${stepsHTML(j, canceled || paused ? 'stop' : 'fail')}
       <div class="log">${j.log.map(logLine).join('')}</div>
       <button class="btn primary big" id="btn-retry">${icon('refresh')}${t('設定に戻る', 'Back to the settings')}</button>
