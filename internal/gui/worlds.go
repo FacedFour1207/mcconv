@@ -24,9 +24,10 @@ type WorldInfo struct {
 	Version     string `json:"version"`
 	DataVersion int    `json:"dataVersion"` // Java worlds (0 if unknown)
 	Mode        string `json:"mode"`
-	Icon        string `json:"icon"`       // data URL or ""
-	LastPlayed  int64  `json:"lastPlayed"` // unix ms
-	Archive     bool   `json:"archive"`    // a .mcworld / .zip file
+	Icon        string `json:"icon"`             // data URL or ""
+	LastPlayed  int64  `json:"lastPlayed"`       // unix ms
+	Archive     bool   `json:"archive"`          // a .mcworld / .zip file
+	Source      string `json:"source,omitempty"` // a third-party launcher's instance ("Prism Launcher · Fabric")
 }
 
 // listWorlds returns the worlds found in the game folders, newest first.
@@ -45,6 +46,12 @@ func listWorlds() (javaWorlds, bedrockWorlds []WorldInfo) {
 		return out
 	}
 	javaWorlds = scan(javaSavesDir())
+	for _, l := range launcherSaveDirs() {
+		for _, w := range scan(l.Dir) {
+			w.Source = l.Label()
+			javaWorlds = append(javaWorlds, w)
+		}
+	}
 	for _, d := range bedrockWorldDirs() {
 		bedrockWorlds = append(bedrockWorlds, scan(d)...)
 	}
@@ -157,6 +164,9 @@ type Destination struct {
 	Path  string `json:"path"`
 	Label string `json:"label"`
 	Game  bool   `json:"game"` // the game's own worlds folder
+	// Launcher: a third-party launcher's instance, whose Minecraft version
+	// the Java version to write should match
+	Launcher bool `json:"launcher,omitempty"`
 }
 
 // destinations lists the game folders for the target edition; the first
@@ -166,6 +176,9 @@ func destinations(target string) []Destination {
 	if target == "java" {
 		if st, err := os.Stat(javaSavesDir()); err == nil && st.IsDir() {
 			out = append(out, Destination{Path: javaSavesDir(), Label: tr("Java版 のワールド ("+savesLabel+")", "Java worlds ("+savesLabel+")"), Game: true})
+		}
+		for _, l := range launcherSaveDirs() {
+			out = append(out, Destination{Path: l.Dir, Label: l.Label(), Game: true, Launcher: true})
 		}
 		return out
 	}

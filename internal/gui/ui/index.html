@@ -222,6 +222,7 @@ main {
 .card .meta .tag { font-weight: 700; color: var(--accent-ink); }
 .card .meta { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--text-3); font-size: 12px; padding: 0 2px 2px; }
 .card .meta span { white-space: nowrap; }
+.card .meta .src { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; }
 .empty {
   border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
   padding: 34px 20px; text-align: center; color: var(--text-3);
@@ -703,6 +704,7 @@ const S = {
   job: null, loaded: false, javaVer: '', force: false,
   repl: { bedrock: [], java: [] }, // block replacement rows by target edition
   replPresets: { bedrock: [], java: [] }, // saved sets of rows ({ name, rows }) by target edition
+  lastDest: {}, // the save folder chosen last, by target edition
   replErr: { bedrock: [], java: [] }, replWarn: { bedrock: [], java: [] }, replOpen: false, blockIDs: null,
   gen: {},   // generation info by world path (mcGenInfo)
   genOn: {}, // "finish generating first" chosen by world path (default: recommended)
@@ -770,7 +772,7 @@ function renderGrid() {
   if (!S.loaded) { grid.innerHTML = '<div class="skeleton"></div>'.repeat(6); return; }
   const q = S.q.trim().toLowerCase();
   const list = [...S.extra.filter(w => w.edition === S.tab), ...S.worlds[S.tab]]
-    .filter(w => !q || w.name.toLowerCase().includes(q) || w.folder.toLowerCase().includes(q));
+    .filter(w => !q || w.name.toLowerCase().includes(q) || w.folder.toLowerCase().includes(q) || (w.source || '').toLowerCase().includes(q));
   if (!list.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${q ? t('見つかりませんでした', 'Nothing found') : t(ED[S.tab] + ' のワールドがありません', `No ${ED[S.tab]} worlds`)}</b>${q ? t('検索語を変えてみてください', 'Try other words') : t('「フォルダから開く」で別の場所のワールドを選べます', 'Use "Open a folder" to choose a world somewhere else')}</div>`;
     return;
@@ -783,7 +785,7 @@ function renderGrid() {
     return `<button class="card ${S.sel && S.sel.path === w.path ? 'sel' : ''}" data-path="${esc(w.path)}" style="animation-delay:${Math.min(i, 12) * 25}ms" title="${esc(w.path)}">
       <div class="thumb">${thumb}<span class="badge ${w.edition}">${ED[w.edition]}</span><span class="check">${icon('check')}</span></div>
       <div class="title">${esc(w.name)}</div>
-      <div class="meta">${w.archive ? `<span class="tag">${esc(w.folder.split('.').pop().toLowerCase() === 'mcworld' ? '.mcworld' : '.zip')}</span>` : ''}${w.version ? `<span>${esc(w.version)}</span>` : ''}${w.mode ? `<span>${esc(w.mode)}</span>` : ''}<span>${fmtAgo(w.lastPlayed)}</span>${sz != null ? `<span>${fmtSize(sz)}</span>` : ''}</div>
+      <div class="meta">${w.source ? `<span class="tag src" title="${esc(w.source)}">${esc(w.source)}</span>` : ''}${w.archive ? `<span class="tag">${esc(w.folder.split('.').pop().toLowerCase() === 'mcworld' ? '.mcworld' : '.zip')}</span>` : ''}${w.version ? `<span>${esc(w.version)}</span>` : ''}${w.mode ? `<span>${esc(w.mode)}</span>` : ''}<span>${fmtAgo(w.lastPlayed)}</span>${sz != null ? `<span>${fmtSize(sz)}</span>` : ''}</div>
     </button>`;
   }).join('');
 }
@@ -893,7 +895,14 @@ async function select(w) {
   setPage('setup');
   const target = w.edition === 'java' ? 'bedrock' : 'java';
   S.dests = await mcDestinations(target);
-  S.dest = S.dests.length ? S.dests[0].path : '';
+  // the folder chosen last time, if it is still there
+  const last = S.lastDest[target];
+  if (last && !S.dests.some(d => d.path === last)) {
+    let ok = false;
+    try { ok = window.mcIsDir && await mcIsDir(last); } catch (e) {}
+    if (ok) S.dests.push({ path: last, label: last, game: false });
+  }
+  S.dest = last && S.dests.some(d => d.path === last) ? last : S.dests.length ? S.dests[0].path : '';
   renderSide();
   if (w.edition === 'java') loadGenInfo(w);
 }
@@ -1115,6 +1124,7 @@ function renderSide() {
       <select class="input" id="f-dest">${S.dests.length || S.dest ? '' : `<option value="">${t('(選択してください)', '(choose)')}</option>`}${destOpts}</select>
       ${S.dest ? `<div class="path">${esc(S.dest)}</div>` : `<div class="hint">${t('保存先が見つかりませんでした。「別のフォルダを選ぶ…」で選んでください。', 'No place to save was found. Use "Choose another folder…".')}</div>`}
       ${S.dests.find(d => d.path === S.dest && d.game) ? `<div class="hint">${t('ゲームのワールド一覧にそのまま表示されます。', 'It appears in the game\'s world list.')}</div>` : ''}
+      ${S.dests.find(d => d.path === S.dest && d.launcher) ? `<div class="hint">${t('このインスタンスの Minecraft と同じバージョンを、上の「書き出す Java版 のバージョン」で選んでください。MOD のブロックは変換されないことがあります。', 'Choose the Minecraft version of this instance under "Java version to write" above. Mod blocks may not be converted.')}</div>` : ''}
     </div>
         </div>
         <div class="pane" data-pane="adv">
@@ -1193,6 +1203,7 @@ function renderSide() {
         S.dest = p;
       }
     } else S.dest = e.target.value;
+    if (S.dest) { S.lastDest[S.sel.edition === 'java' ? 'bedrock' : 'java'] = S.dest; savePrefs(); }
     S.spaceWarn = null; S.ignoreSpace = false;
     renderSide();
   };
@@ -2025,7 +2036,7 @@ document.querySelectorAll('#lang-seg button').forEach(b => b.onclick = () => set
 
 /* ---------- remembered conversion settings ---------- */
 function savePrefs() {
-  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workersSet ? S.workers : 0, wv: 2, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, replPresets: S.replPresets, eula: !!S.eula, genServers: S.genServers || 0 })); } catch (e) {}
+  try { mcStorage.setItem('mcconv.prefs', JSON.stringify({ workers: S.workersSet ? S.workers : 0, wv: 2, comp: S.comp, mem: S.mem, dims: [...S.dims], javaVer: S.javaVer, repl: S.repl, replPresets: S.replPresets, lastDest: S.lastDest, eula: !!S.eula, genServers: S.genServers || 0 })); } catch (e) {}
 }
 function loadPrefs() {
   let p = null;
@@ -2041,6 +2052,7 @@ function loadPrefs() {
   if (p.repl) for (const k of ['bedrock', 'java']) {
     if (Array.isArray(p.repl[k])) S.repl[k] = p.repl[k].filter(r => r && typeof r.from === 'string' && typeof r.to === 'string').map(r => ({ from: r.from, to: r.to }));
   }
+  if (p.lastDest) for (const k of ['bedrock', 'java']) if (typeof p.lastDest[k] === 'string') S.lastDest[k] = p.lastDest[k];
   if (p.replPresets) for (const k of ['bedrock', 'java']) {
     if (Array.isArray(p.replPresets[k])) S.replPresets[k] = p.replPresets[k].filter(x => x && typeof x.name === 'string' && Array.isArray(x.rows))
       .map(x => ({ name: x.name.slice(0, 60), rows: cleanRows(x.rows) }));

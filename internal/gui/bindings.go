@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 
 	"mcconv/internal/sysinfo"
@@ -30,6 +31,8 @@ func commonBindings(app *App, store *uiStore) map[string]any {
 		"mcDeleteGenerated": app.DeleteGenerated,
 		"mcStoreSet":        store.Set,
 		"mcSetLang":         app.SetLang,
+		// whether a remembered save folder is still there
+		"mcIsDir": func(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() },
 	}
 }
 
