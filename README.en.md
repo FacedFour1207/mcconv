@@ -38,6 +38,8 @@ Before starting, mcconv estimates whether there is enough free disk space. If th
 - Worlds newer than mcconv supports show a warning.
 - Old Java worlds (1.21.0 and earlier) are first upgraded with the official server (see below).
 - "Block replacement" (ブロックの置き換え) converts chosen blocks into other blocks (see below).
+- Worlds of Prism Launcher, Modrinth App, CurseForge, ATLauncher and GDLauncher instances are listed too (the card shows the launcher and instance). For Bedrock → Java, an instance can be chosen as the save folder; choose the Java version of that instance then.
+- The save folder chosen last is remembered for each direction and chosen again.
 - "Advanced settings" (詳細設定) lets you limit the CPU threads and memory used (useful if you want to keep using your PC during a conversion).
 - The game version to write can be chosen in the settings (gear icon).
 
@@ -128,6 +130,12 @@ Blocks that are not in the list can be used by entering an ID outside `minecraft
 
 On the command line, use `-replace barrier=invisible_bedrock,chest=barrel` (commas inside the states are fine: `-replace "stone=addon:custom_block[stage=1,open=true]"`).
 
+#### Keeping replacement rules
+
+- "Save with a name" keeps the current rows under "Saved rules", to load them again (also for other worlds). × deletes them.
+- "Save to a file" writes a `.json` file and "Load a file" reads one, to share the rules or use them on the command line as `-replace @file.json`.
+- Rules belong to one direction (Java → Bedrock or Bedrock → Java); a file of the other direction is refused.
+
 ## What is converted
 
 - Blocks (every state, including waterlogged blocks) and biomes
@@ -161,7 +169,7 @@ The edition of the input is detected automatically and it is converted to the ot
 | `-all-chunks` | Also convert chunks that are not fully generated |
 | `-v` | Show the time taken by each step |
 | `-java-version 1.21.1` | Java version to write (1.21.1 or later; default: `versions.json`, else the tables' version) |
-| `-replace from=to,from=to` | Replace blocks (e.g. `barrier=invisible_bedrock`; source edition ID = target edition ID; add-on / mod IDs with states also work: `stone=addon:custom_block[stage=1]`) |
+| `-replace from=to,from=to` | Replace blocks (e.g. `barrier=invisible_bedrock`; source edition ID = target edition ID; add-on / mod IDs with states also work: `stone=addon:custom_block[stage=1]`). `-replace @file.json` uses rules saved from the GUI |
 | `-upgrade-old` | Upgrade Java worlds from 1.21.0 and earlier with the official server first (see above) |
 | `-generate` | Finish generating unfinished chunks with a server first (see above) |
 | `-generate-parallel N` | Tiles of 16 x 16 chunks generated at the same time (default: automatic from the memory and CPU, at most 8; 4 on a 4 GB Raspberry Pi 4) |
@@ -190,7 +198,7 @@ About the window:
 - Folder and file dialogs use zenity or kdialog; without either, you type the path.
 - Only .mcworld and .zip files can be dropped (a browser does not tell where a folder is); use "Open a folder" for folders.
 - A dropped file is received into the temporary folder (usually `/tmp`) and unpacked there. If the file and the unpacked world would not fit, it is refused before anything is written. To use a place with more room, start it like `TMPDIR=~/mcconv-tmp ./mcconv/mcconv`. The files are removed when mcconv ends.
-- The world list shows `~/.minecraft/saves` and the worlds of the Linux Bedrock launcher (mcpelauncher).
+- The world list shows `~/.minecraft/saves`, the instances of third-party Java launchers (Prism Launcher and others, Flatpak too) and the worlds of the Linux Bedrock launcher (mcpelauncher).
 - Settings are saved in `~/.config/mcconv/settings.json`.
 
 Also:
