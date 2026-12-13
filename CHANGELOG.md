@@ -3,6 +3,88 @@
 くわしい変更点です。リリースページには短いまとめを載せています。
 Detailed changes. The release pages carry a short summary.
 
+## v1.7.0 (2026-12-14)
+
+### 新しくできること
+
+#### Linux 対応 (x64 / ARM64)
+- `mcconv-linux-x64.tar.gz` / `mcconv-linux-arm64.tar.gz` を配ります。ほかのライブラリは要りません。
+- 引数なしで起動すると、画面がブラウザで開きます (Windows と同じ画面)。コマンドライン・生成 (`-generate`)・古いワールドの読み込み (`-upgrade-old`) も使えます。
+- Raspberry Pi 4 (4GB) でも、生成と変換ができることを確かめています。
+- フォルダやファイルを選ぶ窓には zenity か kdialog を使います (どちらも無ければパスを入力)。
+- データは `~/.local/share/mcconv` に置きます。mcconv の隣に `mcconv-data` フォルダがあれば、そちらを使います。
+- 公式ランチャーのフォルダ (`~/.minecraft`) を見つけて、入っている Java版 の版と、ランチャーの Java を使います (Prism Launcher の Java も探します)。
+- Mojang は ARM の Linux 用の Java を配っていないため、ARM では [Eclipse Temurin](https://adoptium.net/) の Java 25 (約 60MB) を Adoptium からダウンロードします。`apt` などで入れた Java 25 があれば、それを使います。
+
+#### ブラウザの画面 (Linux)
+- ドラッグ&ドロップした .zip / .mcworld は、mcconv の隣・起動したフォルダ・デスクトップ・ダウンロード・ドキュメント・ホーム・USB メモリから同じファイル (名前・大きさ・日時・最後の 64KB が同じもの) を探し、見つかればコピーせずにその場所から開きます。見つからないときは、ファイルを mcconv に送って一時フォルダに置きます (送っている割合を表示)。
+- 送る前に、ファイルと解凍したワールドが一時フォルダに入りきるかを確かめ、入らないときは受け取りません。
+- 一時フォルダに置いたものは、変換に失敗したとき・別のファイルを落としたとき・mcconv を閉じたときに消します。強制終了や電源断で残ったものも、次の起動のときに消します。
+
+#### Windows ARM64 版
+- `mcconv-windows-arm64.zip` (Snapdragon などの PC 用) を配ります。x64 版と同じく、速い圧縮の部品 (libdeflate) 入りです。
+
+#### ほかのランチャーのワールド
+- Prism Launcher・Modrinth App・CurseForge・ATLauncher・GDLauncher のインスタンスのワールドを、一覧に出します (Windows と Linux。Prism は Flatpak 版と、インスタンスの場所を変えた場合も)。カードには「Prism Launcher · インスタンス名」のように出ます。
+- 統合版 → Java版 のときは、インスタンスを保存先に選べます。選ぶと、Java版 のバージョンをインスタンスに合わせるよう案内します。
+
+#### 保存先を覚える
+- 最後に選んだ保存先を、変換の向きごとに覚えます。そのフォルダが無くなっていたら、ふつうの候補に戻します。
+
+#### ブロックの置き換えのルールを残す
+- 今の行に名前を付けて保存し、「保存したルール」から呼び出したり消したりできます。
+- `.json` のファイルに書き出したり、読み込んだりできます。読み込めるのは、変換の向きが合う mcconv のファイルだけです。
+- コマンドラインでは `-replace @ファイル.json` で使えます。
+
+### 直したこと・変わったこと
+
+#### 生成 (配布マップなど)
+- 遅い PC (Raspberry Pi など) で、生成の途中にサーバーが止まる問題を直しました (Paper の見張り役が「固まった」と判断していたため、その時間を延ばしました)。
+- 生成に使うサーバーのメモリの上限を、PC のメモリの半分 (1 台あたり最大 8GB) にしました。
+- 同時に生成する区画の数を、メモリと CPU から自動で決めます (最大 8。Raspberry Pi 4 の 4GB なら 4)。`-generate-parallel` で指定もできます。
+- サーバーが止まったときは、止まった理由の行を出します。
+- Java版 のワールドを開いたとき、生成途中のチャンクを調べ終わるまで「変換を開始」を押せないようにしました (調べ終わる前に押すと、生成なしで始まっていました)。
+- 生成途中のチャンクは、選んだ次元 (ネザー・エンドも) で調べます。.zip のワールドでも同じです。次元を変えたら調べ直します。次元を 1 つも選ばないと、開始できません。
+- すべてのチャンクを飛ばした変換は「失敗」になりました (今までは、変換したチャンクが 0 個でも「完了」と出ていました)。理由と、生成をオンにして変換し直す方法を表示し、空のワールドは消します。一部だけ飛ばしたときは、その数を完了画面に出します。
+- 古い形式のワールドを新しくしている間も、速さ (チャンク/秒) を表示します。
+
+#### ダウンロード
+- 途中で切れても、受け取った分の続きから最大 5 回やり直します。それでも駄目なときも受け取った分は残し、次の変換で続きから受け取ります。
+- 1 分間止まったままのときは、その回をやめてやり直します。
+- Java のダウンロード (ファイルが多いもの) も、失敗したときに受け取った分を残し、次は足りないファイルだけを受け取ります。
+
+#### 画面
+- 設定は、窓が横長なら左右 2 列にしました (今までは幅 900px 以上のとき)。2 列のときは、左の列とブロックの置き換えの列を別々にスクロールできます。
+- 設定を変えるたびに、設定の画面が一瞬消えていた問題を直しました。
+- 保存先が無いときは、「変換を開始」を押せないようにしました。「保存するアカウント」の見出しを「保存するアカウント・フォルダ」にしました。
+- ファイルを落とした・選んだあと、設定の画面が開くまで「読み込み中」を表示します。
+- 失敗したとき、よくある原因 (メモリ不足・空き容量・Java の版・サーバーが起動しない・応答しない・サーバーの中のエラー) ごとに、どうすればよいかを出します。変換が始まってすぐに失敗したときも、「exit status 1」ではなく本当の理由を出します。
+- ブラウザの画面: mcconv を 2 回起動すると、前に開いたタブが「HTTP 403」で動かなくなる問題を直しました。
+
+#### 安全
+- 細工された .zip / .mcworld や Java のダウンロード情報で、決められたフォルダの外にファイルを書けないようにしました。
+- 大きすぎるサイズが書かれた .zip も、空き容量の確認で正しく断ります。
+
+#### 速さ
+- .zip / .mcworld のワールドを一覧に出すときと調べるときに、zip の目次を 1 回だけ読みます (今までは最大 16 回)。
+- 大きなファイルをコピーするときに、メモリをたくさん使わないようにしました。
+
+---
+
+#### English
+
+- **Linux (x64 / ARM64):** tar.gz builds with no other libraries; started without arguments, the window opens in the browser (the same page as on Windows); the command line, `-generate` and `-upgrade-old` work, also on a Raspberry Pi 4 (4 GB). Dialogs use zenity or kdialog (else you type the path). Data goes to `~/.local/share/mcconv` unless `mcconv-data` sits next to the program. The official launcher's `~/.minecraft` (versions and Java) and Prism Launcher's Java are found; on ARM, Eclipse Temurin Java 25 is downloaded from Adoptium unless a Java 25 is installed.
+- **Browser GUI:** a dropped .zip / .mcworld found next to mcconv, in the folder it was started in, the desktop / downloads / documents folders, the home folder or a removable drive (same name, size, time and last 64 KB) is opened where it is; otherwise it is sent to mcconv (with progress) after checking that it fits in the temporary folder unpacked. Files kept there are removed after a failure, when another file is dropped, on quit, and at the next start after a crash.
+- **Windows ARM64** build with libdeflate.
+- **Third-party launchers:** worlds of Prism Launcher, Modrinth App, CurseForge, ATLauncher and GDLauncher instances are listed (Windows and Linux); for Bedrock → Java an instance can be the save folder.
+- **The save folder is remembered** for each direction.
+- **Block replacement rules** can be saved by name, exported to / imported from a `.json` file and used on the command line with `-replace @file.json`.
+- **Generation:** a slow PC no longer stops the server mid-way (longer watchdog); server memory is half of the PC's (up to 8 GB each); parallel regions are chosen from memory and CPU (up to 8); a stopped server shows why. Start waits for the unfinished-chunk check, which looks at the chosen dimensions (also in a .zip); no dimension, no start. A conversion that skipped every chunk is a failure with a hint (partial skips are counted). The upgrade of old worlds shows its speed.
+- **Downloads** resume up to 5 times, keep what they got for the next run, and retry after a minute without progress; the Java download fetches only missing files.
+- **Window:** two columns of settings in any landscape window, each scrolling on its own; no blink when a setting changes; no start without a save folder; a loading notice after choosing a file; hints for common failures and the real reason of an early failure; a second mcconv no longer breaks the browser tab with HTTP 403.
+- **Safety:** crafted archives or Java download lists cannot write outside their folder; huge declared sizes are refused.
+- **Speed:** a .zip's table of contents is read once (was up to 16 times); large files are copied without reading them into memory.
+
 ## v1.6.0 (2026-11-29)
 
 ### 新しくできること
