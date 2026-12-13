@@ -105,9 +105,37 @@
     var f = files[0];
     var busy = window.__mcBusy || function () {};
     busy(t('ファイルを確認しています…', 'Checking the file…'), f.name);
+    // the browser does not tell where the file is: mcconv first looks for
+    // the same file in the usual places (then it is opened from there,
+    // without sending it); otherwise it is sent
+    findSame(f)
+      .then(function (p) {
+        if (p) {
+          busy(t('ワールドを読み込んでいます…', 'Reading the world…'), f.name);
+          if (window.__mc) window.__mc({ t: 'drop', paths: [p] });
+          return;
+        }
+        return sendDropped(f, busy);
+      })
+      .catch(function (e) {
+        busy(null);
+        window.alert(e && e.full ? e.full : t('ファイルを読めませんでした: ', 'Could not read the file: ') + (e && e.message || e));
+      });
+  };
+
+  // findSame asks mcconv for the path of the same file (null if not found)
+  function findSame(f) {
+    var n = Math.min(f.size, 64 * 1024);
+    return fetch('/find-drop?name=' + encodeURIComponent(f.name) + '&size=' + f.size + '&mtime=' + (f.lastModified || 0),
+      { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f.slice(f.size - n) })
+      .then(function (r) { return r.ok ? r.json().then(function (j) { return j.path || null; }) : null; })
+      .catch(function () { return null; });
+  }
+
+  function sendDropped(f, busy) {
     // first ask whether the file and its unpacked world fit in mcconv's
     // temporary folder, so nothing is written when they do not
-    zipIndexAt(f)
+    return zipIndexAt(f)
       .then(function (at) {
         if (at === null || f.size - at > 64 * 1024 * 1024) return;
         return fetch('/upload-check?size=' + f.size + '&at=' + at, { method: 'POST', headers: { 'X-Mcconv': '1' }, body: f.slice(at) })
@@ -117,12 +145,8 @@
       .then(function (j) {
         busy(t('ワールドを読み込んでいます…', 'Reading the world…'), f.name);
         if (window.__mc) window.__mc({ t: 'drop', paths: [j.path] });
-      })
-      .catch(function (e) {
-        busy(null);
-        window.alert(e && e.full ? e.full : t('ファイルを読めませんでした: ', 'Could not read the file: ') + (e && e.message || e));
       });
-  };
+  }
 
   // send posts the file to mcconv, showing how much has gone (fetch cannot
   // tell that, XMLHttpRequest can)

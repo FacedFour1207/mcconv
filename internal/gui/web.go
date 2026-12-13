@@ -181,6 +181,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.events(w, r)
 	case strings.HasPrefix(r.URL.Path, "/call/") && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
 		s.call(w, r, strings.TrimPrefix(r.URL.Path, "/call/"))
+	case r.URL.Path == "/find-drop" && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
+		s.findDrop(w, r)
 	case r.URL.Path == "/upload-check" && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
 		s.uploadCheck(w, r)
 	case r.URL.Path == "/upload" && r.Method == http.MethodPost && r.Header.Get("X-Mcconv") == "1":
