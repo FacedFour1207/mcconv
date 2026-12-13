@@ -257,19 +257,19 @@ main {
 .grp-h { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--text-3); }
 .pane > .card > .card-h { display: none; } /* the tab names it */
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 18px; }
-@container side (min-width: 900px) {
-  .ptabs { display: none; }
-  .pane > .card > .card-h { display: flex; }
-  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .setup-grid .pane, .setup-grid:not([data-tab="repl"]) .col-r { display: flex; }
-  /* the two columns scroll on their own (the replacement rows can be long) */
-  main[data-view="setup"] .side-body { overflow: hidden; }
-  .side-body > .setup-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-  .col-l, .col-r { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); }
-  .startbar { align-items: flex-end; }
-  .spacewarn { width: min(100%, 520px); }
-  .startbar .btn { width: min(100%, 420px); }
-}
+/* two columns when the window is landscape and the panel has room for them
+   (.wide is set by fitSide) */
+.side.wide .ptabs { display: none; }
+.side.wide .pane > .card > .card-h { display: flex; }
+.side.wide .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.side.wide .setup-grid .pane, .side.wide .setup-grid:not([data-tab="repl"]) .col-r { display: flex; }
+/* the two columns scroll on their own (the replacement rows can be long) */
+main[data-view="setup"] .side.wide .side-body { overflow: hidden; }
+.side.wide .side-body > .setup-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.side.wide .col-l, .side.wide .col-r { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); }
+.side.wide .startbar { align-items: flex-end; }
+.side.wide .spacewarn { width: min(100%, 520px); }
+.side.wide .startbar .btn { width: min(100%, 420px); }
 .side-body { flex: 1; overflow-y: auto; padding: 0 20px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 .side-body > *, .prog > *, .drawer-body > * { flex-shrink: 0; }
 .flow {
@@ -1085,6 +1085,17 @@ function genHTML(w) {
     ${on && !isOld(w) ? eulaHTML() : ''}
   </div>`;
 }
+
+// two columns of settings when the window is landscape (wider than tall) and
+// the panel has room for two columns; a phone-sized window (one long page)
+// keeps one
+function fitSide() {
+  const side = document.querySelector('.side');
+  if (!side || !side.clientWidth) return;
+  side.classList.toggle('wide', innerWidth > 820 && innerWidth > innerHeight && side.clientWidth >= 640);
+}
+addEventListener('resize', fitSide);
+if (window.ResizeObserver) new ResizeObserver(fitSide).observe(document.querySelector('.side'));
 
 function renderSide() {
   const side = $('#side');
