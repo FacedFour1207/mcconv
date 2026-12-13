@@ -197,9 +197,11 @@ main {
   border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-solid);
   padding: 10px; display: flex; flex-direction: column; gap: 10px;
   transition: transform .16s ease, box-shadow .16s ease, border-color .16s;
-  animation: rise .35s ease both;
 }
-.card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border-strong); }
+/* only the world cards rise in: the settings cards (also .card) are drawn
+   again on every change and would blink */
+.grid > .card { animation: rise .35s ease both; }
+.grid > .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border-strong); }
 .card.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
 .card .thumb {
   aspect-ratio: 16 / 9; border-radius: 11px; overflow: hidden; position: relative;
